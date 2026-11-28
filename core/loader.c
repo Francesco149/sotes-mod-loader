@@ -24,6 +24,7 @@
 #include "profile.h"
 #include "config.h"
 #include "voice.h"
+#include "gfx.h"
 #include "mem.h"
 #include "native_bridge.h"
 #include "ui.h"
@@ -172,6 +173,7 @@ static DWORD WINAPI loader_thread(void *unused) {
     // (config + mem are up; nothing else yet) so a waiter it spawns beats the registrar, matching the
     // standalone patch's timing.  A no-op unless `voice=1` (see voice.c).
     voice_early_init();
+    gfx_early_init();   // widescreen: the back buffer is created wide (gfx.c) — must beat the game's DirectDraw setup
 
     // The general early-boot ABI for mods: native mods that export OssModEarlyInit run HERE (loader
     // thread, before the game boots) with the smaller early vtable (oss_early_api) — same phase as

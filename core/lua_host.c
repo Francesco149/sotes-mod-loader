@@ -14,6 +14,7 @@
 #include "loader_internal.h"
 #include "syms.h"
 #include "ddraw_present.h"
+#include "gfx.h"
 #include "dinput_inject.h"
 #include "lua_host.h"
 #include "mem.h"
@@ -260,6 +261,7 @@ static void push_mod_table(lua_State *L, const char *name, const char *dir) {
     ui_push_table(L);                        lua_setfield(L, -2, "ui");       // shared ImGui UI host (P5)
     sym_push_lua(L);                         lua_setfield(L, -2, "sym");      // engine symbols by name (v2)
     resov_push_lua(L);                       lua_setfield(L, -2, "res");      // resource overlay (api 1.7)
+    gfx_push_lua(L);                         lua_setfield(L, -2, "gfx");      // graphics layer (api 1.14)
     lua_pushstring(L, sym_edition_tag());    lua_setfield(L, -2, "edition");  // "enold" / "ense-en" / "ense-jp"
     lua_pushcfunction(L, l_frame);           lua_setfield(L, -2, "frame");    // presented frames so far
     lua_newtable(L);

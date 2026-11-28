@@ -121,3 +121,6 @@ gfx_hud_extra     func ense-en  0x48f190
 gfx_hud_extra     func ense-jp  0x48f0d0
 gfx_bars_top      func ense-en  0x493f30
 gfx_bars_top      func ense-jp  0x493e70
+# the frame render's one-shot scene re-render into its cached 640x480 picture (menus' backdrop): thiscall (frame, dst)
+gfx_scene_snapshot func ense-en 0x493fe0
+gfx_scene_snapshot func ense-jp 0x493f20

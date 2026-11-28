@@ -615,6 +615,7 @@ const sym_row SYM_ROWS[] = {
     { "gfx_hud_team", SYM_FUNC, { 0x00000000u, 0x0048f9a0u, 0x0048f8e0u }, { 0x00000000u, 0x8aa4e3a7u, 0x8aa4e3a7u }, { 0, 5104, 5104 }, { 0, 3, 3 } },
     { "gfx_parallax", SYM_FUNC, { 0x00490cd0u, 0x0048b860u, 0x0048b7a0u }, { 0xebe5075fu, 0xebe5075fu, 0xebe5075fu }, { 603, 603, 603 }, { 3, 3, 3 } },
     { "gfx_pool_flush", SYM_FUNC, { 0x0048eac0u, 0x00489650u, 0x00489590u }, { 0xdacfed25u, 0xdacfed25u, 0xdacfed25u }, { 1131, 1131, 1131 }, { 3, 3, 3 } },
+    { "gfx_scene_snapshot", SYM_FUNC, { 0x00499100u, 0x00493fe0u, 0x00493f20u }, { 0x8dc386f1u, 0x8dd63ea5u, 0xcd5d1678u }, { 1118, 1189, 1189 }, { 1, 3, 3 } },
     { "gimmick_pass", SYM_FUNC, { 0x0059afd0u, 0x005c3860u, 0x005c15b0u }, { 0xd2feecefu, 0xd2feecefu, 0xd2feecefu }, { 374, 375, 375 }, { 3, 1, 1 } },
     { "gimmick_step", SYM_FUNC, { 0x0059b170u, 0x005c3a00u, 0x005c1750u }, { 0xde62a0ccu, 0xde62a0ccu, 0xde62a0ccu }, { 2621, 2621, 2621 }, { 3, 2, 2 } },
     { "glyph_recs_set", SYM_FUNC, { 0x004031c0u, 0x005ec010u, 0x005e9bc0u }, { 0x1197e3b6u, 0xd53bb98fu, 0xd53bb98fu }, { 815, 673, 673 }, { 3, 1, 1 } },

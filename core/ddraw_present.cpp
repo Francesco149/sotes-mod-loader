@@ -10,6 +10,11 @@
 #include "ddraw_present.h"
 #include "loader_internal.h"   // ml_log (extern "C")
 #include "ui.h"                // ui_overlay_present — draw mod.ui over the game frame (takeover)
+#include "gfx.h"               // widescreen: the logical view width (the crop) + aspect "auto" output
+extern "C" {
+#include "lua.h"
+#include "lauxlib.h"
+}
 
 #define DIRECTDRAW_VERSION 0x0700
 #include <windows.h>
@@ -89,6 +94,10 @@ static Frame g_e_lastframe;  // shallow copy of the last presented frame (buf po
 static int  g_e_haveframe;   // 640x480 so it never reallocs) — re-presented on a windowed resize (drag stays live)
 static void ddp_engine_present(HWND hwnd, const Frame *f);   // defined below
 static int  g_integer = 1;   // config ddraw_integer: present at the largest WHOLE multiple that fits (pixel-exact)
+static int  g_smooth;        // filter "smooth": plain bilinear (else sharp-bilinear; with g_integer = "pixel")
+static int  g_vsync = 1;     // Present(1, 0) vs Present(0, 0)
+static int  g_pend_mode = -1, g_pend_scale = -1, g_pend_filter = -1;   // mod.gfx.apply requests (next present)
+static int  g_last_w = 640, g_last_h = 480;   // the last presented frame's size (cursor mapping)
 static int  g_snap = 1;      // config ddraw_snap: windowed-takeover resizes snap to whole multiples of 640x480
 static int  g_winscale = 1;  // config ddraw_window_scale: the windowed takeover's starting size (x 640x480)
 extern "C" void ddp_set_takeover(int mode) { g_tk_mode = mode; }
@@ -105,7 +114,7 @@ extern "C" void ddp_set_scaling(int integer, int snap, int winscale) {
 // The on-screen image size for a sw x sh source in a cw x ch client: the largest whole multiple when integer scaling
 // is on and at least 1x fits (centred, black borders), else aspect-correct fit (sharp-bilinear between multiples).
 static void fit_view(float cw, float ch, float sw, float sh, float *vw, float *vh) {
-    if (g_integer) {
+    if (g_integer && !g_smooth) {
         int kx = (int)(cw / sw), ky = (int)(ch / sh), k = kx < ky ? kx : ky;
         if (k >= 1) { *vw = sw * k; *vh = sh * k; return; }
     }
@@ -159,10 +168,11 @@ extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
     }
     int w = (int)dd.dwWidth, h = (int)dd.dwHeight, srcPitch = (int)dd.lPitch;
     int bpp = (int)dd.ddpfPixelFormat.dwRGBBitCount;
+    { int vw = gfx_view_w(); if (vw > 0 && vw < w) w = vw; }   // widescreen: the surface is WMAX wide, the view is vw
     if (w > 0 && h > 0 && (bpp == 16 || bpp == 24 || bpp == 32)) {
         int bypp = bpp / 8;
         Frame &f = g_fr[g_write_ix];
-        size_t rowbytes = (size_t)w * bypp, need = rowbytes * h;
+        size_t rowbytes = (size_t)w * bypp, need = (size_t)dd.dwWidth * bypp * h;   // sized for the whole surface: no realloc on an aspect change
         if (f.cap < need) { void *nb = realloc(f.buf, need); if (nb) { f.buf = nb; f.cap = need; } }
         if (f.buf && f.cap >= need) {
             const char *src = (const char *)dd.lpSurface;
@@ -185,6 +195,7 @@ extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
         static int warned = 0; if (!warned) { warned = 1; ml_log("[ddraw] back-buffer %dx%d bpp=%d unsupported — capture skipped", w, h, bpp); }
     }
     surf->Unlock(NULL);
+    gfx_after_present();
 }
 
 // ════════════════════════════ UI THREAD: D3D11 re-present ════════════════════════════
@@ -317,7 +328,7 @@ static bool e_create(HWND hwnd) {
         RECT wa = mi.rcWork; int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
         int k = g_winscale, winw, winh;                                    // N x 640x480 client, shrunk to fit
         for (;; k--) {
-            RECT r = { 0, 0, 640 * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, wst, FALSE);
+            RECT r = { 0, 0, gfx_view_w() * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, wst, FALSE);
             winw = r.right - r.left; winh = r.bottom - r.top;
             if (k <= 1 || (winw <= aw && winh <= ah)) break;
         }
@@ -325,7 +336,7 @@ static bool e_create(HWND hwnd) {
         if (winh > ah) winh = ah;
         SetWindowPos(hwnd, HWND_TOP, wa.left + (aw - winw) / 2, wa.top + (ah - winh) / 2, winw, winh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         RECT cr; GetClientRect(hwnd, &cr); mw = cr.right - cr.left; mh = cr.bottom - cr.top;
-        if (mw <= 0 || mh <= 0) { mw = 640 + g_dock_w; mh = 480; }
+        if (mw <= 0 || mh <= 0) { mw = gfx_view_w() + g_dock_w; mh = 480; }
     } else {
         SetWindowLongA(hwnd, GWL_STYLE, (st & ~(WS_CAPTION|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU|WS_DLGFRAME|WS_BORDER)) | WS_POPUP);
         mw = mi.rcMonitor.right - mi.rcMonitor.left; mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
@@ -397,7 +408,10 @@ static void e_present_frame(HWND hwnd, const Frame *f) {
     fit_view(aw, (float)g_e_bbh, (float)f->w, (float)f->h, &vw, &vh);
     D3D11_MAPPED_SUBRESOURCE cm;
     if (SUCCEEDED(g_e_ctx->Map(g_e_cb, 0, D3D11_MAP_WRITE_DISCARD, 0, &cm))) {
-        float *p = (float *)cm.pData; p[0] = (float)f->w; p[1] = (float)f->h; p[2] = vw; p[3] = vh; g_e_ctx->Unmap(g_e_cb, 0); }
+        float *p = (float *)cm.pData; p[0] = (float)f->w; p[1] = (float)f->h;
+        p[2] = g_smooth ? (float)f->w : vw; p[3] = g_smooth ? (float)f->h : vh;   // smooth: scale 1 in the shader = plain bilinear
+        g_e_ctx->Unmap(g_e_cb, 0); }
+    g_last_w = f->w; g_last_h = f->h;
     D3D11_VIEWPORT vp; vp.TopLeftX = (aw - vw) * 0.5f; vp.TopLeftY = ((float)g_e_bbh - vh) * 0.5f;
     vp.Width = vw; vp.Height = vh; vp.MinDepth = 0; vp.MaxDepth = 1;
 
@@ -411,7 +425,7 @@ static void e_present_frame(HWND hwnd, const Frame *f) {
     g_e_ctx->PSSetConstantBuffers(0, 1, &g_e_cb);
     g_e_ctx->Draw(3, 0);
     ui_overlay_present(g_e_dev, g_e_ctx, hwnd);   // the in-game overlay: mod.ui on top of the game frame
-    g_e_swap->Present(1, 0);
+    g_e_swap->Present(g_vsync ? 1 : 0, 0);
 }
 
 // Apply the UI's checkbox requests (dock on/off, pixel-perfect on/off) between frames — never inside a draw: a window
@@ -426,10 +440,11 @@ static void apply_requests(HWND hwnd) {
     if (newdock == g_dock_w && !(integer > 0)) return;
     RECT cr; GetClientRect(hwnd, &cr);
     int cw = cr.right - cr.left - g_dock_w, ch = cr.bottom - cr.top;
-    int kx = cw / 640, ky = ch / 480, k = kx < ky ? kx : ky;
+    const int VW = gfx_view_w();
+    int kx = cw / VW, ky = ch / 480, k = kx < ky ? kx : ky;
     if (k < 1) k = 1;
     g_dock_w = newdock;
-    int w = 640 * k + g_dock_w, h = 480 * k;
+    int w = VW * k + g_dock_w, h = 480 * k;
     if (!g_integer) { w = cw + g_dock_w; h = ch; }   // free scaling: keep the game area as it is
     LONG st = GetWindowLongA(hwnd, GWL_STYLE);
     MONITORINFO mi; mi.cbSize = sizeof mi; GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
@@ -446,15 +461,65 @@ static void apply_requests(HWND hwnd) {
             SetWindowPos(hwnd, NULL, x, y, ww, wh, SWP_NOZORDER | SWP_NOACTIVATE);
             break;
         }
-        k--; w = 640 * k + g_dock_w; h = 480 * k;
+        k--; w = VW * k + g_dock_w; h = 480 * k;
     }
     ui_mark_resized();
 }
 
+static void e_resize_swap(int w, int h);
+// mod.gfx.apply's window requests, between frames: display mode (1 borderless / 2 windowed), windowed scale, filter;
+// and keeping a windowed client at its whole multiple of the view when the aspect (view width) changed.
+static int g_win_vw;   // the view width the windowed client was last sized for
+static void apply_gfx_requests(HWND hwnd) {
+    int mode = g_pend_mode, scale = g_pend_scale, filt = g_pend_filter;
+    g_pend_mode = g_pend_scale = g_pend_filter = -1;
+    if (filt >= 0) { g_smooth = filt == 2; g_integer = filt == 0; g_snap = g_integer; }
+    if (mode > 0 && mode != g_tk_mode) {
+        g_tk_mode = mode;
+        LONG st = GetWindowLongA(hwnd, GWL_STYLE);
+        MONITORINFO mi; mi.cbSize = sizeof mi; GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        if (mode == 1) {
+            SetWindowLongA(hwnd, GWL_STYLE, (st & ~(WS_CAPTION|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU|WS_DLGFRAME|WS_BORDER)) | WS_POPUP);
+            SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mi.rcMonitor.right - mi.rcMonitor.left,
+                         mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        } else {
+            SetWindowLongA(hwnd, GWL_STYLE, (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
+            if (scale < 1) scale = g_winscale;
+        }
+        ml_log("[ddraw] display mode -> %s", mode == 1 ? "borderless" : "windowed");
+    }
+    if (scale >= 1) g_winscale = scale;
+    int vw = gfx_view_w();
+    if (g_tk_mode == 2 && (scale >= 1 || mode == 2 || (g_win_vw && g_win_vw != vw && strcmp(gfx_aspect(), "auto")))) {
+        LONG st = GetWindowLongA(hwnd, GWL_STYLE);
+        MONITORINFO mi; mi.cbSize = sizeof mi; GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
+        RECT wa = mi.rcWork; int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
+        int k = g_winscale, ww, wh;
+        for (;; k--) {
+            RECT r = { 0, 0, vw * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, st, FALSE);
+            ww = r.right - r.left; wh = r.bottom - r.top;
+            if (k <= 1 || (ww <= aw && wh <= ah)) break;
+        }
+        if (ww > aw) ww = aw;
+        if (wh > ah) wh = ah;
+        SetWindowPos(hwnd, HWND_TOP, wa.left + (aw - ww) / 2, wa.top + (ah - wh) / 2, ww, wh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+    }
+    g_win_vw = vw;
+    RECT cr; GetClientRect(hwnd, &cr);
+    if (cr.right - cr.left != g_e_bbw || cr.bottom - cr.top != g_e_bbh) e_resize_swap(cr.right - cr.left, cr.bottom - cr.top);
+}
+
 static void ddp_engine_present(HWND hwnd, const Frame *f) {
     if (!f || !f->buf || f->w <= 0 || f->h <= 0) return;
-    if (!g_e_ready) { if (!e_create(hwnd)) return; g_e_ready = 1; }   // create fail -> stays 0 -> game presents (fallback)
+    if (!g_e_ready) {   // create fail -> stays 0 -> game presents (fallback)
+        if (!e_create(hwnd)) return;
+        g_e_ready = 1; g_win_vw = gfx_view_w();
+        gfx_set_presenting(1);
+        gfx_set_output(g_e_bbw - g_dock_w, g_e_bbh);
+    }
     if (g_pend_dock >= 0 || g_pend_int >= 0) apply_requests(hwnd);
+    if (g_pend_mode >= 0 || g_pend_scale >= 0 || g_pend_filter >= 0 || (g_tk_mode == 2 && g_win_vw != gfx_view_w()))
+        apply_gfx_requests(hwnd);
     g_e_lastframe = *f; g_e_haveframe = 1;   // remember for a windowed-resize re-present (buf stable at 640x480)
     e_present_frame(hwnd, f);
 }
@@ -469,7 +534,8 @@ extern "C" int ddp_on_sizing(int edge, void *rv) {
     AdjustWindowRect(&z, (DWORD)GetWindowLongA(g_game_hwnd, GWL_STYLE), FALSE);   // frame thickness (z is negative-left)
     int fw = z.right - z.left + g_dock_w, fh = z.bottom - z.top;
     float cw = (float)(r->right - r->left - fw), ch = (float)(r->bottom - r->top - fh);
-    int kx = (int)(cw / 640.0f + 0.5f), ky = (int)(ch / 480.0f + 0.5f), k;
+    const int VW = gfx_view_w();
+    int kx = (int)(cw / (float)VW + 0.5f), ky = (int)(ch / 480.0f + 0.5f), k;
     if (edge == WMSZ_LEFT || edge == WMSZ_RIGHT) k = kx;
     else if (edge == WMSZ_TOP || edge == WMSZ_BOTTOM) k = ky;
     else k = kx > ky ? kx : ky;
@@ -477,10 +543,10 @@ extern "C" int ddp_on_sizing(int edge, void *rv) {
     if (GetMonitorInfoA(MonitorFromWindow(g_game_hwnd, MONITOR_DEFAULTTONEAREST), &mi)) {
         // any multiple that fits the work area; if it overhangs, WM_EXITSIZEMOVE slides the window back (ddp_keep_onscreen)
         int aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top;
-        while (k > 1 && (640 * k + fw > aw || 480 * k + fh > ah)) k--;
+        while (k > 1 && (VW * k + fw > aw || 480 * k + fh > ah)) k--;
     }
     if (k < 1) k = 1;
-    int w = 640 * k + fw, h = 480 * k + fh;
+    int w = VW * k + fw, h = 480 * k + fh;
     if (edge == WMSZ_LEFT || edge == WMSZ_TOPLEFT || edge == WMSZ_BOTTOMLEFT) r->left = r->right - w; else r->right = r->left + w;
     if (edge == WMSZ_TOP || edge == WMSZ_TOPLEFT || edge == WMSZ_TOPRIGHT) r->top = r->bottom - h; else r->bottom = r->top + h;
     return 1;
@@ -504,6 +570,17 @@ extern "C" void ddp_keep_onscreen(void) {
 // Windowed takeover only: the user resized the game window — resize the swapchain to the new client and
 // re-present the last frame so the drag stays live (during a resize the game loop is parked in the modal
 // size loop, so no capture arrives).  Called from the executor's window subclass (WM_SIZE), engine thread.
+static void e_resize_swap(int w, int h) {
+    if (!g_e_ready || !g_e_swap || w <= 0 || h <= 0) return;
+    if (w == g_e_bbw && h == g_e_bbh) return;
+    if (g_e_rtv) { g_e_rtv->Release(); g_e_rtv = NULL; }
+    if (FAILED(g_e_swap->ResizeBuffers(0, (UINT)w, (UINT)h, DXGI_FORMAT_UNKNOWN, 0))) { ml_log("[ddraw] ResizeBuffers %dx%d failed", w, h); return; }
+    ID3D11Texture2D *bb = NULL;
+    if (SUCCEEDED(g_e_swap->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) { g_e_dev->CreateRenderTargetView(bb, NULL, &g_e_rtv); bb->Release(); }
+    g_e_bbw = w; g_e_bbh = h;
+    gfx_set_output(w - g_dock_w, h);
+    ui_mark_resized();
+}
 extern "C" void ddp_on_resize(int w, int h) {
     if (g_tk_mode != 2 || !g_e_ready || w <= 0 || h <= 0) return;
     if (w == g_e_bbw && h == g_e_bbh) return;                          // no real change
@@ -513,6 +590,7 @@ extern "C" void ddp_on_resize(int w, int h) {
     ID3D11Texture2D *bb = NULL;
     if (SUCCEEDED(g_e_swap->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) { g_e_dev->CreateRenderTargetView(bb, NULL, &g_e_rtv); bb->Release(); }
     g_e_bbw = w; g_e_bbh = h;
+    gfx_set_output(w - g_dock_w, h);
     ui_mark_resized();                                                 // nudge overlay windows back on-screen
     if (g_e_haveframe) e_present_frame(g_game_hwnd, &g_e_lastframe);   // repaint live during the drag
 }
@@ -536,15 +614,15 @@ extern "C" int ddp_cursor_game(float *gx, float *gy) {
     if (g_tk_mode && g_e_ready) {           // takeover: the present's fit within the client (monitor OR window)
         float vw, vh;
         cw -= (float)g_dock_w; if (cw < 1) cw = 1;
-        fit_view(cw, ch, 640.0f, 480.0f, &vw, &vh);
-        ox = (cw - vw) * 0.5f; oy = (ch - vh) * 0.5f; sx = vw / 640.0f; sy = vh / 480.0f;
+        fit_view(cw, ch, (float)g_last_w, (float)g_last_h, &vw, &vh);
+        ox = (cw - vw) * 0.5f; oy = (ch - vh) * 0.5f; sx = vw / (float)g_last_w; sy = vh / (float)g_last_h;
     } else {                                 // windowed: the game BitBlt's 640x480 to the full client
         sx = cw / 640.0f; sy = ch / 480.0f;
     }
     float x = (p.x - ox) / sx, y = (p.y - oy) / sy;
     if (gx) *gx = x;
     if (gy) *gy = y;
-    return (x >= 0 && y >= 0 && x < 640 && y < 480) ? 1 : 0;
+    return (x >= 0 && y >= 0 && x < g_last_w && y < g_last_h) ? 1 : 0;
 }
 
 // ════════════════════════════ ENGINE THREAD: one-shot screenshot (dev / tests) ════════════════════════════
@@ -559,6 +637,7 @@ extern "C" int ddp_shot_bmp(void *screen_ctx, const char *path) {
     DDSURFACEDESC2 dd; memset(&dd, 0, sizeof dd); dd.dwSize = sizeof dd;
     if (FAILED(surf->Lock(NULL, &dd, DDLOCK_READONLY | DDLOCK_WAIT, NULL)) || !dd.lpSurface) return 0;
     int w = (int)dd.dwWidth, h = (int)dd.dwHeight, bpp = (int)dd.ddpfPixelFormat.dwRGBBitCount;
+    { int vw = gfx_view_w(); if (vw > 0 && vw < w) w = vw; }   // the presented view (the surface is wider in widescreen)
     int ok = 0;
     FILE *fp = (w > 0 && h > 0 && (bpp == 16 || bpp == 24 || bpp == 32)) ? fopen(path, "wb") : NULL;
     if (fp) {
@@ -584,5 +663,64 @@ extern "C" int ddp_shot_bmp(void *screen_ctx, const char *path) {
         ok = 1;
     }
     surf->Unlock(NULL);
+    return ok;
+}
+
+// ════════════════════════════ mod.gfx — the presenter's half (engine thread) ════════════════════════════
+static const char *mode_name(int m) { return m == 1 ? "borderless" : m == 2 ? "windowed" : "off"; }
+static const char *filter_name(void) { return g_smooth ? "smooth" : g_integer ? "pixel" : "sharp"; }
+static void monitor_of(int *w, int *h, int *hz) {
+    HWND hw = g_game_hwnd;
+    HMONITOR mon = hw ? MonitorFromWindow(hw, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFOEXA mi; mi.cbSize = sizeof mi;
+    *w = *h = *hz = 0;
+    if (!GetMonitorInfoA(mon, (MONITORINFO *)&mi)) return;
+    *w = mi.rcMonitor.right - mi.rcMonitor.left; *h = mi.rcMonitor.bottom - mi.rcMonitor.top;
+    DEVMODEA dm; memset(&dm, 0, sizeof dm); dm.dmSize = sizeof dm;
+    if (EnumDisplaySettingsA(mi.szDevice, ENUM_CURRENT_SETTINGS, &dm)) *hz = (int)dm.dmDisplayFrequency;
+}
+extern "C" int ddp_lua_monitor(lua_State *L) {
+    int w, h, hz; monitor_of(&w, &h, &hz);
+    lua_newtable(L);
+    lua_pushinteger(L, w); lua_setfield(L, -2, "w");
+    lua_pushinteger(L, h); lua_setfield(L, -2, "h");
+    lua_pushinteger(L, hz); lua_setfield(L, -2, "hz");
+    return 1;
+}
+extern "C" int ddp_lua_info(lua_State *L) {   // table on top
+    lua_pushstring(L, mode_name(g_e_ready ? g_tk_mode : 0)); lua_setfield(L, -2, "display");
+    lua_pushinteger(L, g_winscale); lua_setfield(L, -2, "scale");
+    lua_pushstring(L, filter_name()); lua_setfield(L, -2, "filter");
+    lua_pushboolean(L, g_vsync); lua_setfield(L, -2, "vsync");
+    lua_pushinteger(L, g_e_bbw); lua_setfield(L, -2, "client_w");
+    lua_pushinteger(L, g_e_bbh); lua_setfield(L, -2, "client_h");
+    lua_pushinteger(L, g_interval_us ? (int)(1000000u / g_interval_us) : 0); lua_setfield(L, -2, "present_fps");
+    ddp_lua_monitor(L); lua_setfield(L, -2, "monitor");
+    return 0;
+}
+extern "C" int ddp_lua_apply(lua_State *L, int idx, char *msg, int msgn) {
+    int ok = 1;
+    lua_getfield(L, idx, "display");
+    if (lua_isstring(L, -1)) {
+        const char *d = lua_tostring(L, -1);
+        if (!strcmp(d, "borderless")) g_pend_mode = 1;
+        else if (!strcmp(d, "windowed")) g_pend_mode = 2;
+        else { ok = 0; _snprintf(msg, msgn, "display: windowed / borderless"); }
+        if (ok && !g_tk_mode) { g_tk_mode = g_pend_mode; g_pend_mode = -1; }   // takeover was off: it starts at the next frame
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "scale");
+    if (lua_isnumber(L, -1)) { int k = (int)lua_tointeger(L, -1); if (k >= 1 && k <= 8) g_pend_scale = k; }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "filter");
+    if (lua_isstring(L, -1)) {
+        const char *f = lua_tostring(L, -1);
+        if (!strcmp(f, "pixel")) g_pend_filter = 0; else if (!strcmp(f, "sharp")) g_pend_filter = 1;
+        else if (!strcmp(f, "smooth")) g_pend_filter = 2; else { ok = 0; _snprintf(msg, msgn, "filter: pixel / sharp / smooth"); }
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, idx, "vsync");
+    if (lua_isboolean(L, -1)) g_vsync = lua_toboolean(L, -1);
+    lua_pop(L, 1);
     return ok;
 }
