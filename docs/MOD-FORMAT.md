@@ -499,6 +499,46 @@ once a frame under a new DATA id of the resource overlay.  Both banks switch to 
 retail's `sprite_set_free` and its per-cell trim records (+0x34, made once at the first decode and reused) cleared so
 the slicer makes a set for the taller sheet.
 
+## Pages in the game's own Options (api 1.14) — `mod.ui.native`
+
+A mod adds an entry to the game's **Options** list (the title's Option, and F1 → System → Options in game) right
+after *Graphics Settings*; choosing it opens a page **drawn by the game's own options-page code** — its frame, title,
+cursor, the value column, the choice pop-ups, the help line at the bottom and the *Default Settings* / *Cancel
+Changes* / *Save and Exit* buttons are retail's (core/lua/options.lua drives retail's Graphics page with its title,
+height, rows and texts swapped).  SE editions (ense-en, ense-jp); enold: `page` returns nil + why.
+
+```lua
+local page, err = mod.ui.native.page{
+  id = "display", entry = "Display Settings",            -- the Options list row
+  entry_help = "Alter the window, widescreen and frame rate settings.",   -- its help line (one line: ~60 chars)
+  title = "Options: Display Settings",                    -- the page's title bar (retail style: "Options: …")
+  rows = {                                                 -- 1..7 rows (the page has room for 7 + the 3 buttons)
+    { label = "Aspect Ratio", labels = { "4:3 (original)", "16:9", ... },   -- 1..13 value texts (the pop-up)
+      default = 1,                                         -- 1-based; or a function, read when the page opens
+      get = function() return idx end,                     -- the current value (1-based)
+      set = function(idx) ... end,                         -- see below
+      help = "Wider ratios show more of the world." | function(idx) return "..." end,
+      enabled = function() return true end,                -- false = greyed (re-checked after every pick)
+      live = false },
+    ...
+  },
+  on_save = function() end,      -- Save and Exit (also Back / Esc on a page: retail's pages save on Back)
+  on_cancel = function() end,    -- left without saving (Cancel Changes → Yes)
+}
+mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil}
+```
+
+Rows are **staged** like retail's own options: a pick only changes the shown value; *Save and Exit* calls `set` for
+every changed row, then `on_save`.  A `live = true` row's `set` runs on every pick (a preview, or a value other rows
+depend on — their `get` / `enabled` are read again after each pick); leaving without saving puts live rows back to
+their value at opening (`set(old)`) before `on_cancel`.  *Default Settings* sets each row to its `default` (live rows
+call `set`).  Values persist where the mod keeps them (`mod.config`); the game's own config.dat never sees them.
+Examples: `../sotes-mods/mods/display`, `mods/wardrobe`; test page `tests/mods/optdemo` (gate `tests/options.sh`).
+
+`mod.game.sprites.reload(bank)` (api 1.14) — free the bank's decoded frames (retail's `slot_frames_free_all`): the
+next draw decodes its sheet again, from the resource overlay if a mod replaced the DATA — how the wardrobe recolours a
+character's palette live.  `sprites.bank(i).slot` = the slot's address.
+
 ### `mod.*` API — roadmap (later phases, see DESIGN.md)
 
 ```

@@ -427,6 +427,32 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
     the game reads it first — **setup.lua still reads lnkdatas.bin only** (item rows may be the older ones).
   - Not done: Recettear's own textures as tiles (piece → bank is hardcoded in the decoder: needs a decode hook or a
     post-decode rewrite of the cells' bank), traps / trapped chests, stairs (121002) inside chambers, enold / JP.
+- **Options pages + wardrobe (api 1.14, 2026-11-28)** — `core/lua/options.lua` = `mod.ui.native` (MOD-FORMAT "Pages in
+  the game's own Options"); `../sotes-mods` display 0.1.0 (rows on `mod.gfx`, the graphics layer) + wardrobe 0.1.0.
+  **Gate:** `tests/options.sh R` (`--mods optdemo`, title) PASS ense-en + ense-jp.  Wardrobe looked at on ense-en
+  (Arche field + sword sheets, Sana / Stella as spawned clones); JP finds the same 9 sheets.  RE facts (SE EN; JP =
+  same code, VAs in symgen_manual.tsv `opt_*` / `ui_*`; **port-repo findings owed**):
+  - **Options list** (title 0x58b0d0; in game the system menu 0x5bf2a0 case 23 via the window+list helper 0x40cf90):
+    rows kind 0 ids 40 Game & Control, 41 Graphics, 42 Sound, 44 Keyboard, 43 Gamepad Buttons, 47 Gamepad Type, 35 Back
+    (`'('..'/'`); the loop's `switch (selected id)` → page 0x587500(this, id) (40/41/42/47) or 0x58b500 (43/44);
+    unknown ids `continue`.  Both lists use the title string 0x923f30 (JP 0x91eec0).
+  - **Pages** = 0x587500(this, id): `)` (41) = "Options: Screen Settings": window (160, 16, 456, 28 rows + 72), list
+    (40, 56, cap 10, 2 cols, page 10), rows 6 14 15 25 8 27 7 + buttons kind 3: 36 Default, 37 Cancel, 35 Save and
+    Exit (`$ % #`).  Back on a page = Save (falls into the commit).  Values: `settings[id] +12`; choice pop-up 0x588cd0
+    (choices 0x589470(id, out[]) → values; picked row's id = the value → 0x588690 set); refresh after a pick.
+  - **Settings table** `*(sys +0x330)` (JP +0x32c) = {arr, u16 count 115}, 28-B records keyed by option id
+    (+0 config key 1010.., +4 default, +8 applied, +12 edited, +16 value→level map, +22 map count, +24 mapped);
+    0x5886b0 +8→+12 (open), 0x5886e0 +12→+8 (Save; the config write follows: 0x58cca0 / 0x58ced0 / 0x588760).
+  - **List control** = +0x174 hdr {+4 cap, +8 cols, +0xc page, +0x10 count, +0x14 cursor}, +0x17c rows ×16 {kind, id,
+    enabled, cells}; add 0x5e8930 (→ -1 when full), text 0x5e8d20, greyed rows still take the cursor.  Window rows
+    are 28 px; a list window is 28 n + 72 high (titled).  Help box: title y 392 (1 line of ~60 chars wraps to 2),
+    in game y 346 (2 lines).
+  - **Party sheets** (8-bit, 80×80): Arche 1392 (+1393 sword, 1394 big swings, 1395 pyjamas, 21013), Sana 1396 (+1397),
+    Stella 1398 (+1399); palette ramps per part: hair 44–47, eyes 40–41, skin 32–35, Arche headband 64–67 / dress 80–83
+    / cape 88–95 / boots 96–99; Sana hat 64–71 / coat 80–83 + 88–91 / sleeves 84–87; Stella ribbons 64–67 / dress
+    84–87 / skirt front 88–91.  Townsfolk sheets 1136 / 1137 share Sana's hair + eye ramps (not her skin).  The bank
+    decode (0x412600) reopens the sheet DATA every time it runs: free the frames (0x40cf00 slot_frames_free_all) and an
+    overlaid palette shows on the next draw.  Portraits (HUD / dialogue, ~330 banks of 160×176 24-bit): not recoloured.
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still
   assume WSL interop — port them to run under wine.
