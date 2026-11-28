@@ -110,13 +110,13 @@ static inline int cx_now(void) {
 }
 static inline int on_engine(void) { return GetCurrentThreadId() == exec_main_tid(); }
 
-// the x offset a HUD rect [l, r) x [t, ..) gets now.  Panels, not pieces: the bottom row is the coin counter (left)
-// and the hotbar + target window (right: the hotbar slides left of the target window, crossing the middle); above
-// it, by the half a piece sits in.
+// the x offset a HUD rect [l, r) x [t, ..) gets now.  Panels, not pieces: the bottom row is the party list + coin
+// counter (left, x < 235) and the hotbar + target window (right: the hotbar slides left of the target window, to x 240,
+// crossing the middle); above it, by the half a piece sits in.
 static int hud_off_y(int l, int r, int t) {
     int cx = (gfx_view_w() - 640) / 2;
     int edge = cx * g_hud / 100;
-    if (t >= 400) return r <= 140 ? cx - edge : cx + edge;
+    if (t >= 400) return l < 235 ? cx - edge : cx + edge;   // party list + coins | hotbar (240.. when the target shows)
     if (r <= 330) return cx - edge;           // the left half: towards the left edge
     if (l >= 310) return cx + edge;           // the right half
     return cx;                                // straddles the middle: centred
