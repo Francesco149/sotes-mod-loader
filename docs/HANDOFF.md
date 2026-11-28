@@ -453,6 +453,50 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
     84–87 / skirt front 88–91.  Townsfolk sheets 1136 / 1137 share Sana's hair + eye ramps (not her skin).  The bank
     decode (0x412600) reopens the sheet DATA every time it runs: free the frames (0x40cf00 slot_frames_free_all) and an
     overlaid palette shows on the next draw.  Portraits (HUD / dialogue, ~330 banks of 160×176 24-bit): not recoloured.
+- **Graphics layer (api 1.14, 2026-11-28)** — `core/gfx.c` (+ presenter half in `ddraw_present.cpp`), `mod.gfx` (MOD-FORMAT
+  "The graphics layer"); player page = `../sotes-mods/mods/display` (on `mod.ui.native`).  SE EN / JP; enold: off (its HUD
+  calls differ).  Looked at under wine 16:9 (854 x 480): free roam, the F1 menu + item list, a 1- and 3-member HUD, a
+  battle's target window, speaker / narration / portrait boxes, a cutscene's letterbox, a retail warp's dissolve, the
+  title + its carousel, the save list.  **Not seen on real Windows DirectDraw yet** (owner's hand-play copy has it).
+  - **Wide back buffer:** `zdd_create_primary_surface` (hooked EARLY, a waiter thread like voice: it runs at boot, before
+    sym_init) gets width 1280 for 640x480; the logical view `g_vw` (aspect) changes live; the presenter crops to it.
+    Everything else hooks on the first frame (`gfx_late`): sym_init hashes every function head, and a detour there
+    fails the check (camera_follow_step is an edition ANCHOR — hooking it early disabled all symbols once).
+  - **Camera:** view +0x64 (64000 = 640 px) := vw*100 in cam_follow / camera_snap / the frame render (centre kept);
+    narrower rooms centred (cur_x = tgt_x = (map_w − vw)/2).  Retail's tile walk (`vp_w/3200 + 2` columns), the pool
+    flush cull (`vp_w/100 > x`) and the camera clamp all read it.
+  - **Parallax** (SE 0x48b860): 8 sky strips (frames 0..7, can't extend: stretched ×vw/640 by call site) + two layers of
+    9 × 80 px (frames wrap by the layer's count): counters `mov [esp+10h], 9` / `mov ebp, 9` patched to 18.
+  - **Remap by render context** (a stack pushed by detours): WORLD = parallax + pool flush + the marker HUD call
+    (SE 0x48f190: "PLAYER" etc., view-projected, clamped to vp_w); HUD = SE 0x48f9a0 (panels: top-left block + bottom
+    row split at x 235: party list + coins left | hotbar + target window right; GDI text per string); STRETCH = fade grid
+    (scene_fade_grid_render), the top bars (SE 0x493f30), the frame render's own direct blt_onto calls (the bottom
+    letterbox loop `x+64 <= 640`) and the sky; CENTER (+cx, clipped to the 4:3 column) = everything else (menus, boxes,
+    title).  Remap points: IDirectDrawSurface7 Blt / BltFast / GetDC (viewport origin + clip) / ReleaseDC on the back
+    buffer (MinHook on the shared vtable targets, filtered by surface), retail's software `blt_alpha` (dst x; a full-width
+    alpha overlay is tiled across), TextOutA / ExtTextOutA for HUD text.  Copies OUT of the back buffer in CENTER read the
+    centred 640; the HUD's target portrait = a crop of the screen at the target's projected spot (not shifted).
+  - **Message boxes** (box_place SE 0x497500, stdcall 8): projects the speaker through view cur_x itself, clamps to
+    [32, 608 − w] → called with cur_x + cx*100 so the box (then drawn +cx) sits over the speaker.
+  - **Menus' backdrop:** the frame render's `field_20` path re-renders the scene ONCE into a cached 640 x 480 surface
+    (SE 0x489340 id 1003; renderer 0x493fe0) and blits it each frame: 0x493fe0 runs with a centred 640 view; the sides =
+    the last live frame's world strips (saved after each pool flush, repainted after that blit); side strips blanked
+    after every present.  Known: a faint seam in the sky at the column edges there (the snapshot's sky is unstretched).
+  - **High refresh** (`fps` auto / N): the room loop ticks at ~62.5 Hz (16 ms GetTickCount budget) and renders + flips
+    between ticks as fast as the presenter lets it.  Samples at each tick's camera follow (end of the update): camera
+    + body[0..7] x/y of every live entity in the six SE bands (+0x1060 ×64, +0x1160 ×32, +0x11e0 ×128, +0x13e0 ×2048,
+    +0x33e0 ×96, +0x3560 ×128; alive +0x1d0; bodies +0x40, count u16 +0x44, stride 0x294).  Each world render (at the
+    parallax call) is drawn at alpha between the last two ticks — the next vblank vs a phase-locked tick clock — and the
+    true values are written back after the frame render.  The camera blends to whole pixels, entities blend their
+    offset from it (the projector floors x/100 and cam/100 apart: a fractional camera wobbles sprites 1 px).  Snaps:
+    new / vanished / moved-after-the-tick entities, jumps > 128 px, camera jumps > 256 px, no tick for 3 periods.
+    Trace (wine, 16:9, ~180 presents/s): camera + leader advance 0.15 px/ms at every present, no back-steps; the
+    leader's screen x flips 299/300 where retail's own camera ease puts it on a pixel boundary.
+  - **Port-repo findings owed** (OpenSummoners `engine-quirks.md` / SE map; not written there — a port session runs in
+    parallel): SE frame render 0x488e80 structure (world branch, `field_20` cached-scene path 0x489340/0x493fe0, bottom
+    letterbox loop, top bars 0x493f30, HUD 0x48f9a0 / marker 0x48f190, boxes 0x48f590, windows 0x5e5880), parallax
+    0x48b860 strip counts, box_place SE = stdcall 8 with the projection inlined, the SE entity bands + body stride,
+    the screenshot key (0x494780: BitBlt 640x480 of the back buffer → fs_s%d.bmp).
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still
   assume WSL interop — port them to run under wine.

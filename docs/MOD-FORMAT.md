@@ -539,6 +539,37 @@ Examples: `../sotes-mods/mods/display`, `mods/wardrobe`; test page `tests/mods/o
 next draw decodes its sheet again, from the resource overlay if a mod replaced the DATA — how the wardrobe recolours a
 character's palette live.  `sprites.bank(i).slot` = the slot's address.
 
+## The graphics layer (api 1.14) — `mod.gfx`
+
+Widescreen, high refresh and the display (loader `core/gfx.c` + `core/ddraw_present.cpp`; SE editions EN / JP; the
+`display` mod in ../sotes-mods is the player's page for it).  Everything applies live; nothing is written to the
+game's own config.dat.
+
+```lua
+mod.gfx.info() -> {
+  display = "windowed" | "borderless" | "off",   -- the loader's presenter (takeover); "off" = the game's own window
+  scale = 1..8, filter = "pixel" | "sharp" | "smooth", vsync = bool,
+  aspect = "4:3" | "16:10" | "16:9" | "21:9" | "auto",   -- auto = the monitor's shape
+  hud = 0..100,                    -- widescreen HUD: 0 = in the 4:3 frame, 100 = at the screen edges
+  fps = "60" | "auto" | "<N>",     -- 60 = retail's own frames; auto / N = interpolated (N caps the rate without vsync)
+  view_w, view_h,                  -- the picture the game draws (854 x 480 at 16:9)
+  wide, wide_capable,              -- the view is wider than 640 / the back buffer was made wide at boot
+  client_w, client_h, present_fps, monitor = {w, h, hz},
+  interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
+  stats = {remapped, stretched, world, copy_out, side_saves, side_restores} }
+mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
+mod.gfx.monitor() -> {w, h, hz}
+mod.gfx.trace() -> the last 256 world renders {time ms, shown ms, alpha, camera x, leader x} (debug)
+```
+
+oss_loader.cfg: `wide=0` (stock 640 back buffer), `aspect=`, `fps=` (boot values; `display.*` in oss_mods.cfg — the
+display mod's — wins), `ddraw_takeover=1|2` (the presenter: needed for wide and high refresh).
+
+How it works (HANDOFF "Graphics layer"): the back buffer is created 1280 wide at boot and the camera viewport is the
+view width, so retail's own tile walk / culling / camera draw the wider world; screen-space drawing (HUD, boxes, menus,
+fades) is remapped at the back buffer by render context; high refresh blends the camera + every entity's position
+between the last two ticks for each world render and puts the true values back after it.
+
 ### `mod.*` API — roadmap (later phases, see DESIGN.md)
 
 ```
