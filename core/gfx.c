@@ -552,12 +552,39 @@ static int __fastcall d_follow(void *v, void *edx) {
     }
     return r;
 }
+// the leader's place in a wide view.  Retail aims the camera at leader x - 30000 (+ the room's bias): the leader
+// stands at ~300 of 640, the centre.  A wide view keeps that origin, so the leader stood at ~300 of 854 (USER
+// 2026-11-29: "Arche is a bit to the left", and right after a switch to wide the camera drifted right until she
+// was).  Both of retail's leader aims — cam_set_target (thiscall view, x, y, far-boost, cap: the free-roam follow
+// and a scene's camera-follows-actor, its one call site in the room loop) and camera_snap (room entry) — aim
+// (vp - 64000) / 2 further left, clamped to the map by retail's own clamp.
+static int wide_half(const int32_t *v) {
+    int want = gfx_view_w() * 100;
+    return (g_cap && v && want > 64000 && v[0x64 / 4] == want && v[0] >= want) ? (want - 64000) / 2 : 0;
+}
+typedef int (__fastcall *settgt_t)(void *, void *, int, int, int, int);
+static settgt_t o_settgt;
+static int __fastcall d_settgt(void *v, void *edx, int x, int y, int boost, int cap) {
+    if (g_cap && on_engine() && (int32_t *)v == view_ptr()) { view_fix((int32_t *)v); x -= wide_half((int32_t *)v); }
+    return o_settgt(v, edx, x, y, boost, cap);
+}
 typedef void *(__fastcall *snap_t)(void *, void *, void *);
 static snap_t o_snap;
 static void *__fastcall d_snap(void *t, void *edx, void *a2) {
-    if (g_cap && on_engine()) view_fix(view_ptr());
+    if (!g_cap || !on_engine()) return o_snap(t, edx, a2);
+    int32_t *v = view_ptr();
+    view_fix(v);
+    int d = wide_half(v);
+    // clamp(x - d, 0, M) by retail's clamp(x, 0, M + d) - d: the map d wider for the call
+    if (d) v[0] += d;
     void *r = o_snap(t, edx, a2);
-    if (g_cap && on_engine()) view_fix(view_ptr());
+    if (d) {
+        v[0] -= d;
+        int32_t old = v[0x6c / 4], tgt = old - d < 0 ? 0 : old - d;
+        v[0x6c / 4] = tgt;
+        if (v[0x60 / 4] == old) v[0x60 / 4] = tgt;   // the snap put the camera on the target
+    }
+    view_fix(v);
     return r;
 }
 
@@ -598,6 +625,15 @@ static hud3_t o_hud_team, o_hud_extra;
 static int __fastcall d_hud_team(void *t, void *edx, void *dst, void *a) {
     if (!g_cap || !on_engine()) return o_hud_team(t, edx, dst, a);
     cx_push(CX_HUD); int r = o_hud_team(t, edx, dst, a); cx_pop(); return r;
+}
+// the team HUD's sprites at an entity (thiscall entity, dst, body, view, alpha, frame: the "PLAYER" label as a room
+// is entered, beside the second call's arrow): world (as HUD, the remap carried the label of a leader in the right
+// half to the screen edge — USER 2026-11-29, out of Arche's house)
+typedef int (__fastcall *wmark_t)(void *, void *, int, int, void *, int, int);
+static wmark_t o_wmark;
+static int __fastcall d_wmark(void *t, void *edx, int dst, int body, void *view, int alpha, int frame) {
+    if (!g_cap || !on_engine()) return o_wmark(t, edx, dst, body, view, alpha, frame);
+    cx_push(CX_WORLD); int r = o_wmark(t, edx, dst, body, view, alpha, frame); cx_pop(); return r;
 }
 // the second HUD call draws world-anchored markers ("PLAYER" over the leader, clamped to the view): world
 static int __fastcall d_hud_extra(void *t, void *edx, void *dst, void *a) {
@@ -890,7 +926,9 @@ static void gfx_late(void) {
           && hook("blt_onto", (void *)d_onto, (void **)&o_onto, NULL, NULL)
           && hook("blt_alpha", (void *)d_alpha, (void **)&o_alpha, NULL, NULL)
           && hook("cam_follow", (void *)d_follow, (void **)&o_follow, NULL, NULL)
-          && hook("camera_snap", (void *)d_snap, (void **)&o_snap, NULL, NULL);
+          && hook("camera_snap", (void *)d_snap, (void **)&o_snap, NULL, NULL)
+          && hook("cam_set_target", (void *)d_settgt, (void **)&o_settgt, NULL, NULL)
+          && hook("gfx_world_mark", (void *)d_wmark, (void **)&o_wmark, NULL, NULL);
     if (!ok) { g_cap = 0; return; }
     if (!hook("parallax_strip", (void *)d_pstrip, (void **)&o_pstrip, NULL, NULL))
         ml_log("[gfx] parallax_strip not hooked — paused backdrops' scenery layers sit off at wide views");

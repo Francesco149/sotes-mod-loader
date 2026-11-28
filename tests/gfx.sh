@@ -41,9 +41,10 @@ for dir in R L; do
   "$SML" wait "$R" 'mod.input.pending() == 0' --timeout 60 >/dev/null; "$SML" play "$R" ".*40" --wait >/dev/null
   L "mod.input.play('$dir*700'); return 1" >/dev/null; sleep 2.6   # the trace (last 256 renders) is past the turn
   out=$(L 'local t = mod.gfx.trace().renders; local o = {} for i = 2, #t do o[#o + 1] = string.format("%.3f %.3f %d %d %d %d", t[i][1], t[i-1][1], t[i][4], t[i-1][4], t[i][5], t[i-1][5]) end return table.concat(o, ";")' | tr -d '"')
-  res=$(python3 - "$out" <<'PY'
+  tf=$(mktemp); printf '%s' "$out" > "$tf"   # (the trace is past one argv string's limit)
+  res=$(python3 - "$tf" <<'PY'
 import sys, statistics
-rows = [list(map(float, r.split())) for r in sys.argv[1].split(";") if r.strip()]
+rows = [list(map(float, r.split())) for r in open(sys.argv[1]).read().split(";") if r.strip()]
 sp = []; back = 0
 for t1, t0, c1, c0, l1, l0 in rows:
     dt = t1 - t0
@@ -64,6 +65,7 @@ dev = statistics.pstdev(run) / abs(m)
 print(f"{len(run)} {m:.3f} 0 {dev:.2f} {len(runs)}")
 PY
 )
+  rm -f "$tf"
   [ "$res" = still ] && { echo "    walk $dir: blocked (a wall) — skipped"; continue; }
   set -- $res
   python3 -c "import sys; sys.exit(0 if $4 < 0.35 else 1)" || fail "walk $dir: speed spread $4 (median $2 px/ms)"
