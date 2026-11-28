@@ -246,6 +246,38 @@ static void badge_draw(Frame &f) {
     }
 }
 
+// ════════════════════════════ ENGINE THREAD: frame dump (videos) ════════════════════════════
+// mod.gfx.dump(path[, width]): every presented frame (what the player sees: the wide view, the title bars and badge)
+// appended to `path` as raw bgr24 at a fixed width x 480 (a narrower view is centred on black, as presented).
+static FILE *g_dump; static int g_dump_w, g_dump_step = 1; static long g_dump_n, g_dump_seen; static uint8_t *g_dump_row;
+extern "C" int ddp_dump(const char *path, int width, int step) {
+    if (g_dump) { fclose(g_dump); g_dump = NULL; }
+    if (!path) return 1;
+    if (width < 640 || width > 1280) width = 854;
+    g_dump = fopen(path, "wb");
+    if (!g_dump) return 0;
+    setvbuf(g_dump, NULL, _IOFBF, 8 << 20);
+    g_dump_w = width; g_dump_n = 0; g_dump_seen = 0; g_dump_step = step > 0 ? step : 1;
+    free(g_dump_row); g_dump_row = (uint8_t *)malloc((size_t)width * 3);
+    ml_log("[ddraw] frame dump -> %s (%dx480 bgr24)", path, width);
+    return 1;
+}
+extern "C" long ddp_dump_frames(void) { return g_dump_n; }
+static void dump_frame(const Frame &f) {
+    if (!g_dump || !g_dump_row || (f.bpp != 24 && f.bpp != 32) || f.h != 480) return;
+    if (g_dump_seen++ % g_dump_step) return;                 // previews: every Nth frame
+    int bypp = f.bpp / 8, w = f.w < g_dump_w ? f.w : g_dump_w, x0 = (g_dump_w - w) / 2;
+    for (int y = 0; y < 480; y++) {
+        memset(g_dump_row, 0, (size_t)g_dump_w * 3);
+        const uint8_t *src = (const uint8_t *)f.buf + (size_t)y * f.w * bypp;
+        uint8_t *d = g_dump_row + (size_t)x0 * 3;
+        if (bypp == 3) memcpy(d, src, (size_t)w * 3);
+        else for (int x = 0; x < w; x++) { d[3 * x] = src[4 * x]; d[3 * x + 1] = src[4 * x + 1]; d[3 * x + 2] = src[4 * x + 2]; }
+        fwrite(g_dump_row, 1, (size_t)g_dump_w * 3, g_dump);
+    }
+    g_dump_n++;
+}
+
 // ════════════════════════════ ENGINE THREAD: capture ════════════════════════════
 extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
     if (hwnd) g_game_hwnd = (HWND)hwnd;
@@ -303,6 +335,7 @@ extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
             for (int y = 0; y < h; y++) memcpy(dst + (size_t)y * rowbytes, src + (size_t)y * srcPitch, rowbytes);
             f.w = w; f.h = h; f.bpp = bpp;
             if (gfx_title_mode()) { title_fill(f); badge_draw(f); }   // title screens: side bars + the loader badge
+            if (g_dump) dump_frame(f);
             f.rmask = dd.ddpfPixelFormat.dwRBitMask;
             f.gmask = dd.ddpfPixelFormat.dwGBitMask;
             f.bmask = dd.ddpfPixelFormat.dwBBitMask;

@@ -540,6 +540,14 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
   - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): the room loop's GetTickCount pacing (16 ms
     budget, catch-up), save_plausible's rules, and the four RE facts above (palette cache + grade
     rebuild, parallax_strip factors, map tile column count, window open progress +0x54).
+- **Showcase capture (2026-11-28):** `mod.gfx.dump(path[, width, step])` (every PRESENTED frame, title fill + badge
+  included, raw bgr24 854 x 480) + `mod.gfx.vclock(on)` (GetTickCount virtual: +16 ms per present = one room-loop tick
+  per frame however slow the disk; the real clock resumes from there).  The capture plan = `../sotes-mods`
+  tools/showcase (video/ tool mod + capture.sh for the Windows box + showcase.py).  Learned: **LuaJIT runs an FFI
+  callback (every typed hook) on the Lua thread of the LAST FFI op** — a mod that uses FFI inside a coroutine and yields
+  makes the next hooked game call run on that suspended coroutine ("cannot resume running coroutine"): after
+  resuming, do one FFI op on the main thread (`ffi.typeof("int")`).  The title menu's return 29 = Options
+  (build_title_drive case 29 -> 0x58b0d0), as 28 = save list.  sml: `--modcfg mod.key=v`, `--mods /path/to/tool_mod`.
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still
   assume WSL interop — port them to run under wine.

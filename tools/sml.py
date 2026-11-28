@@ -202,6 +202,9 @@ def cmd_up(a):
             if f.endswith(".sdt") or (a.keep_config and f == "config.dat"):
                 shutil.copy(os.path.join(src, f), os.path.join(d, "user", f))
     for mname in filter(None, (a.mods or "").split(",")):
+        if os.sep in mname and os.path.isdir(mname):       # a path: a tool mod outside the mod folders
+            shutil.copytree(mname, os.path.join(d, "mods", os.path.basename(mname.rstrip(os.sep))))
+            continue
         for base in (os.path.join(MODS_REPO, "mods"), os.path.join(ROOT, "examples"), os.path.join(ROOT, "tests", "mods")):
             if os.path.isdir(os.path.join(base, mname)):
                 shutil.copytree(os.path.join(base, mname), os.path.join(d, "mods", mname))

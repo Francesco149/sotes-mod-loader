@@ -565,6 +565,11 @@ mod.gfx.info() -> {
   stats = {remapped, stretched, world, copy_out, side_saves, side_restores} }
 mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
 mod.gfx.monitor() -> {w, h, hz}
+mod.gfx.dump(path[, width=854[, step=1]]) / mod.gfx.dump() -> frames (step N: every Nth, previews)   every presented frame (as the player sees it, title bars and
+                    badge included) appended to `path` as raw bgr24 width x 480 (a narrower view centred on black); stop
+                    returns the count.  Videos: with mod.gfx.vclock(true) = one frame per game tick, however slow the disk.
+mod.gfx.vclock(on)  the game's clock advances 16 ms per present (exactly one room-loop tick per frame); off: the real
+                    clock resumes from there (no catch-up burst).  SE editions.
 mod.gfx.trace() -> {renders = last 4096 blended world renders {time ms, shown ms, alpha, camera x, leader x, last present ms},
                     ticks = last 4096 ticks {time ms, camera x}} (debug: frame-by-frame scroll analysis)
 mod.gfx.blit(bank | slot, frame, x, y) -> true | nil, why   -- a sprite cel into the frame being presented (call from

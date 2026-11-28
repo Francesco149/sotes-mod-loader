@@ -29,6 +29,9 @@ void gfx_after_present(void);
 // no room is loaded (the boot logos, the opening, the title, the save list): the presenter fills the wide view's side
 // bars of the PRESENTED copy and shows the loader badge.  Engine thread.
 int  gfx_title_mode(void);
+// the frame dump's virtual clock: one 16 ms tick per present (gfx_vclock_tick after each present)
+void gfx_vclock(int on);
+void gfx_vclock_tick(void);
 
 struct lua_State;
 void gfx_push_lua(struct lua_State *L);   // the mod.gfx table

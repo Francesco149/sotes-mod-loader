@@ -179,6 +179,7 @@ static void side_io(int save) {
 // after each present: the side strips go black, so a screen that never draws there shows a clean pillarbox (not
 // the last frame's leftovers)
 void gfx_after_present(void) {
+    gfx_vclock_tick();
     double t = now_ms();
     if (g_pres_last) {
         double d = t - g_pres_last;
@@ -793,8 +794,21 @@ typedef DWORD (WINAPI *gtc_t)(void);
 static gtc_t r_gtc;
 static DWORD g_gtc_base; static double g_gtc_q0;
 static volatile LONG g_gtc_last;
+// Frame dump (mod.gfx.dump, a capture for videos): while it runs the clock is VIRTUAL — +16 ms per present, so the
+// room loop runs exactly one tick per presented frame however slowly the disk takes them; after it the real clock
+// resumes from where the virtual one stopped (an offset), with no burst of catch-up ticks.
+static volatile int g_vclk_on;
+static DWORD g_vclk;
+static int32_t g_clk_off;
+static DWORD clk_real(void) { return (g_fps ? g_gtc_base + (DWORD)(now_ms() - g_gtc_q0) : r_gtc()) + (DWORD)g_clk_off; }
+void gfx_vclock(int on) {
+    if (!r_gtc) return;
+    if (on && !g_vclk_on) { g_vclk = clk_real(); g_vclk_on = 1; }
+    else if (!on && g_vclk_on) { g_vclk_on = 0; g_clk_off += (int32_t)(g_vclk - clk_real()); }
+}
+void gfx_vclock_tick(void) { if (g_vclk_on) g_vclk += 16; }
 static DWORD WINAPI d_gtc(void) {
-    DWORD v = g_fps ? g_gtc_base + (DWORD)(now_ms() - g_gtc_q0) : r_gtc();
+    DWORD v = g_vclk_on ? g_vclk : clk_real();
     LONG last = g_gtc_last;
     if ((int32_t)(v - (DWORD)last) < 0) v = (DWORD)last;      // monotonic across fps changes (the clocks differ < 16 ms)
     g_gtc_last = (LONG)v;
@@ -1005,6 +1019,28 @@ static int l_trace(lua_State *L) {   // mod.gfx.trace() -> {renders = {{t, shown
     lua_setfield(L, -2, "ticks");
     return 1;
 }
+int ddp_dump(const char *path, int width, int step);   // presenter: start (path) / stop (NULL) the frame dump; frames written
+long ddp_dump_frames(void);
+static int l_dump(lua_State *L) {   // mod.gfx.dump(path | nil[, width]) -> true | frames written (stop)
+    if (lua_isnoneornil(L, 1)) {
+        long n = ddp_dump_frames();
+        ddp_dump(NULL, 0, 1);
+        lua_pushinteger(L, n);
+        return 1;
+    }
+    const char *p = luaL_checkstring(L, 1);
+    int w = (int)luaL_optinteger(L, 2, 854), step = (int)luaL_optinteger(L, 3, 1);
+    if (!ddp_dump(p, w, step)) { lua_pushnil(L); lua_pushstring(L, "cannot open the dump file"); return 2; }
+    lua_pushboolean(L, 1);
+    return 1;
+}
+static int l_vclock(lua_State *L) {   // mod.gfx.vclock(on) — the game clock: one 16 ms tick per present (captures)
+    if (!r_gtc) { lua_pushnil(L); lua_pushstring(L, "no game clock hook (SE editions)"); return 2; }
+    gfx_vclock(lua_toboolean(L, 1));
+    lua_pushboolean(L, 1);
+    return 1;
+}
+static int l_dump_frames(lua_State *L) { lua_pushinteger(L, ddp_dump_frames()); return 1; }
 static int l_apply(lua_State *L) {
     luaL_checktype(L, 1, LUA_TTABLE);
     char msg[256] = "";
@@ -1033,5 +1069,8 @@ void gfx_push_lua(struct lua_State *L) {
     lua_pushcfunction(L, l_apply); lua_setfield(L, -2, "apply");
     lua_pushcfunction(L, ddp_lua_monitor); lua_setfield(L, -2, "monitor");
     lua_pushcfunction(L, l_trace); lua_setfield(L, -2, "trace");
+    lua_pushcfunction(L, l_dump); lua_setfield(L, -2, "dump");
+    lua_pushcfunction(L, l_vclock); lua_setfield(L, -2, "vclock");
+    lua_pushcfunction(L, l_dump_frames); lua_setfield(L, -2, "dump_frames");
     lua_pushcfunction(L, l_blit); lua_setfield(L, -2, "blit");
 }
