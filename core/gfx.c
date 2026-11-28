@@ -516,6 +516,10 @@ static void view_fix(int32_t *v) {
         v[0x64 / 4] = want;
         v[0x60 / 4] -= d; v[0x6c / 4] -= d;   // keep the picture's centre where it was
         g_vp_set = want;
+        int mx = v[0] - want;                  // and inside the map, as retail's clamp would have put it
+        if (mx >= 0) {
+            for (int o = 0x60; o <= 0x6c; o += 0xc) { if (v[o / 4] > mx) v[o / 4] = mx; if (v[o / 4] < 0) v[o / 4] = 0; }
+        }
     }
     if (v[0x64 / 4] == want && want != 64000 && v[0] > 0 && v[0] < want) {   // narrower room: centre it
         int c = (v[0] - want) / 2;
