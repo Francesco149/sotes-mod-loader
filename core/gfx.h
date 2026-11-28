@@ -26,6 +26,9 @@ void gfx_set_output(int w, int h);
 void gfx_set_presenting(int on);
 // engine thread, after the frame went out: blank the side strips of the back buffer (screens that never draw there)
 void gfx_after_present(void);
+// no room is loaded (the boot logos, the opening, the title, the save list): the presenter fills the wide view's side
+// bars of the PRESENTED copy and shows the loader badge.  Engine thread.
+int  gfx_title_mode(void);
 
 struct lua_State;
 void gfx_push_lua(struct lua_State *L);   // the mod.gfx table

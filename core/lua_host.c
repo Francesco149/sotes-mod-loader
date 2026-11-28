@@ -21,6 +21,7 @@
 #include "game_bindings.h"
 #include "executor.h"
 #include "resov.h"
+static volatile LONG g_mods_ok;   // Lua mods whose init.lua ran clean (the title badge counts them)
 #include "hooks.h"
 #include "ui.h"
 #include "config.h"
@@ -471,7 +472,9 @@ void lh_run_mod(const char *name, const char *dir, const char *init_lua_path) {
         return;
     }
     ml_log("[lua] mod ok: %s", name);
+    InterlockedIncrement(&g_mods_ok);
 }
+int lh_mods_ok(void) { return (int)g_mods_ok; }
 
 // Run a mod's setup.lua (loader thread, before the executor arms: no other Lua runs).  1 = ok; else `err`.
 int lh_run_setup(const char *name, const char *dir, const char *setup_path, char *err, unsigned nerr) {

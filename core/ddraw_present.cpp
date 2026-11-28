@@ -11,6 +11,7 @@
 #include "loader_internal.h"   // ml_log (extern "C")
 #include "ui.h"                // ui_overlay_present — draw mod.ui over the game frame (takeover)
 #include "gfx.h"               // widescreen: the logical view width (the crop) + aspect "auto" output
+#include "lua_host.h"          // lh_mods_ok (the title badge)
 extern "C" {
 #include "lua.h"
 #include "lauxlib.h"
@@ -123,6 +124,118 @@ static void fit_view(float cw, float ch, float sw, float sh, float *vw, float *v
 }
 extern "C" int  ddp_takeover_active(void)  { return (g_tk_mode && g_e_ready) ? 1 : 0; }   // skip the game present only if we ARE presenting
 
+// ════════════════════════════ ENGINE THREAD: title screens (no room loaded) ════════════════════════════
+// The boot logos, the opening and the title draw a 640 picture; at a wide view its side bars stayed black while the
+// opening's fades flashed the picture white (and its full-width alpha fade-ins were tiled into the bars as a ghost
+// copy that then snapped to black) — harsh on the eyes (USER 2026-11-28).  On the PRESENTED copy only (the game's
+// back buffer is untouched), the bars get a blurred, dimmed continuation of the picture's edges: the picture is
+// averaged on a 16 px grid (40 x 30), box-blurred, mirrored outward at the edge and sampled bilinearly at 45 %.
+static inline void px_get(const uint8_t *row, int x, int bypp, int *r, int *g, int *b) {
+    const uint8_t *p = row + (size_t)x * bypp; *b = p[0]; *g = p[1]; *r = p[2];
+}
+static void title_fill(Frame &f) {
+    int w = f.w, h = f.h, bypp = f.bpp / 8;
+    if ((f.bpp != 24 && f.bpp != 32) || w <= 640 || h < 32) return;
+    int cx = (w - 640) / 2;
+    enum { GW = 40, GH = 30, C = 16 };
+    static float g[GH][GW][3], t[GH][GW][3];
+    size_t pitch = (size_t)w * bypp;
+    const uint8_t *base = (const uint8_t *)f.buf;
+    for (int gy = 0; gy < GH; gy++) for (int gx = 0; gx < GW; gx++) {
+        int sr = 0, sg = 0, sb = 0, n = 0;
+        for (int y = gy * C; y < gy * C + C && y < h; y += 4)
+            for (int x = gx * C; x < gx * C + C; x += 4) { int r, gg, b; px_get(base + y * pitch, cx + x, bypp, &r, &gg, &b); sr += r; sg += gg; sb += b; n++; }
+        g[gy][gx][0] = n ? (float)sr / n : 0; g[gy][gx][1] = n ? (float)sg / n : 0; g[gy][gx][2] = n ? (float)sb / n : 0;
+    }
+    for (int pass = 0; pass < 2; pass++) {               // 5 x 5 box, twice: no grid shows through
+        for (int gy = 0; gy < GH; gy++) for (int gx = 0; gx < GW; gx++) for (int c = 0; c < 3; c++) {
+            float a = 0; int n = 0;
+            for (int dy = -2; dy <= 2; dy++) for (int dx = -2; dx <= 2; dx++) {
+                int yy = gy + dy, xx = gx + dx;
+                if (yy < 0 || yy >= GH || xx < 0 || xx >= GW) continue;
+                a += g[yy][xx][c]; n++;
+            }
+            t[gy][gx][c] = a / n;
+        }
+        memcpy(g, t, sizeof g);
+    }
+    for (int y = 0; y < h; y++) {
+        uint8_t *row = (uint8_t *)f.buf + y * pitch;
+        float fy = (y + 0.5f) / C - 0.5f; if (fy < 0) fy = 0; if (fy > GH - 1) fy = GH - 1;
+        int y0 = (int)fy, y1 = y0 + 1 < GH ? y0 + 1 : y0; float wy = fy - y0;
+        for (int side = 0; side < 2; side++) {
+            for (int i = 0; i < cx; i++) {                    // i = distance from the picture's edge
+                int x = side ? cx + 640 + i : cx - 1 - i;
+                float m = (float)i;                           // mirrored: the picture's column i px inside the edge
+                if (m > 639) m = 639;
+                float fx = ((side ? 639 - m : m) + 0.5f) / C - 0.5f; if (fx < 0) fx = 0; if (fx > GW - 1) fx = GW - 1;
+                int x0 = (int)fx, x1 = x0 + 1 < GW ? x0 + 1 : x0; float wx = fx - x0;
+                float fade = 0.45f * (1.0f - 0.35f * (float)i / (float)cx);   // a little darker towards the screen edge
+                uint8_t *p = row + (size_t)x * bypp;
+                for (int c = 0; c < 3; c++) {
+                    float v = (g[y0][x0][c] * (1 - wx) + g[y0][x1][c] * wx) * (1 - wy) + (g[y1][x0][c] * (1 - wx) + g[y1][x1][c] * wx) * wy;
+                    int o = (int)(v * fade + 0.5f);
+                    p[2 - c] = (uint8_t)(o > 255 ? 255 : o);
+                }
+            }
+        }
+    }
+}
+
+// the loader badge on title screens: "<name> <version> · N mods · F10: mod panels" at the view's top right, text
+// rendered once by GDI into a DIB (white on black = coverage) and blended into the presented copy with a shadow
+static uint8_t *g_badge; static int g_badge_w, g_badge_h, g_badge_mods = -1;
+static void badge_build(int mods) {
+    char text[160];
+    _snprintf(text, sizeof text, "%s %s  \xB7  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    text[sizeof text - 1] = 0;
+    HDC dc = CreateCompatibleDC(NULL);
+    HFONT font = CreateFontA(-12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+                             NONANTIALIASED_QUALITY, DEFAULT_PITCH, "Tahoma");
+    HGDIOBJ of = SelectObject(dc, font);
+    SIZE sz; GetTextExtentPoint32A(dc, text, (int)strlen(text), &sz);
+    int w = sz.cx + 2, hh = sz.cy + 2;
+    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -hh;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void *bits = NULL;
+    HBITMAP bm = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (bm && bits) {
+        HGDIOBJ ob = SelectObject(dc, bm);
+        memset(bits, 0, (size_t)w * hh * 4);
+        SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255));
+        TextOutA(dc, 0, 0, text, (int)strlen(text));
+        GdiFlush();
+        free(g_badge);
+        g_badge = (uint8_t *)malloc((size_t)w * hh);
+        if (g_badge) { for (int i = 0; i < w * hh; i++) g_badge[i] = ((uint8_t *)bits)[i * 4 + 1]; g_badge_w = w; g_badge_h = hh; }
+        SelectObject(dc, ob); DeleteObject(bm);
+    }
+    SelectObject(dc, of); DeleteObject(font); DeleteDC(dc);
+    g_badge_mods = mods;
+}
+static void badge_draw(Frame &f) {
+    if (f.bpp != 24 && f.bpp != 32) return;
+    int mods = lh_mods_ok();
+    if (!g_badge || mods != g_badge_mods) badge_build(mods);
+    if (!g_badge) return;
+    int bypp = f.bpp / 8, x0 = f.w - g_badge_w - 6, y0 = 4;      // top right: clear sky on the title (the bottom has its menu + copyright)
+    if (x0 < 0 || y0 < 0) return;
+    size_t pitch = (size_t)f.w * bypp;
+    for (int pass = 0; pass < 2; pass++) {              // 0: the shadow (+1, +1), 1: the text
+        int ox = pass ? 0 : 1, oy = pass ? 0 : 1, col = pass ? 235 : 0;
+        for (int y = 0; y < g_badge_h; y++) for (int x = 0; x < g_badge_w; x++) {
+            int a = g_badge[y * g_badge_w + x];
+            if (!a) continue;
+            int X = x0 + x + ox, Y = y0 + y + oy;
+            if (X >= f.w || Y >= f.h) continue;
+            uint8_t *p = (uint8_t *)f.buf + Y * pitch + (size_t)X * bypp;
+            int k = pass ? a * 3 / 4 : a / 2;             // the text a little translucent; the shadow half
+            for (int c = 0; c < 3; c++) p[c] = (uint8_t)((p[c] * (255 - k) + col * k) / 255);
+        }
+    }
+}
+
 // ════════════════════════════ ENGINE THREAD: capture ════════════════════════════
 extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
     if (hwnd) g_game_hwnd = (HWND)hwnd;
@@ -179,6 +292,7 @@ extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
             char *dst = (char *)f.buf;
             for (int y = 0; y < h; y++) memcpy(dst + (size_t)y * rowbytes, src + (size_t)y * srcPitch, rowbytes);
             f.w = w; f.h = h; f.bpp = bpp;
+            if (gfx_title_mode()) { title_fill(f); badge_draw(f); }   // title screens: side bars + the loader badge
             f.rmask = dd.ddpfPixelFormat.dwRBitMask;
             f.gmask = dd.ddpfPixelFormat.dwGBitMask;
             f.bmask = dd.ddpfPixelFormat.dwBBitMask;

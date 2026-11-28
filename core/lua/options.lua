@@ -19,7 +19,7 @@
 --                {kind, id, enabled, cells}.  ui_list_add (thiscall list, kind, id) → row | -1 when full.
 --   geometry     a list window is 28·rows + 72 high with a title; the Options list (32, 8, 320) holds 7 rows,
 --                the Graphics page (160, 16, 456) 7 options + 3 buttons; the help box starts at y 392, so a page
---                takes at most 7 rows.  Choice pop-ups open at y 128 (moved up when a long list would not fit).
+--                takes at most 8 rows (the 8th: window + list lifted 6 px, so it still ends above the help box).  Choice pop-ups open at y 128 (moved up when a long list would not fit).
 --   the list loop's `switch (selected id)` has no case for ours, so the pick is turned into retail's 41 (the
 --   Graphics page) for one dispatch: the row's id is swapped in the menu runner's post-hook and restored when the
 --   page returns.
@@ -41,7 +41,7 @@ local ENTRY0 = 240                   -- our Options-list entry ids (never index 
 local NREC = 256
 local GFX_PAGE = 41                  -- retail's Graphics page (')')
 local RETAIL_GFX_ROWS = { [6] = true, [14] = true, [15] = true, [25] = true, [8] = true, [27] = true, [7] = true }
-local MAXROWS, MAXCHOICES = 7, 13
+local MAXROWS, MAXCHOICES = 8, 13   -- 7 rows fit retail's page window (y 16) above the help box; an 8th lifts window + list 6 px
 
 local st = { armed = false, why = nil, pages = {}, by_entry = {}, by_id = {}, next_id = ID0,
              opts_list = 0, title_build = false, last_list = 0, pending = nil, active = nil, saved = false }
@@ -162,7 +162,11 @@ function H.win_new_pre(ctx)
     a[5] = 268 + 28 * grow_rows()
   elseif st.active and st.active.building and a[2] == 160 and a[3] == 16 and a[4] == 456 then
     a[5] = 28 * (#st.active.rows + 3) + 72
+    ctx.page_win = true
   end
+end
+function H.win_new_post(ctx)                 -- the page's window object: its open animation (status().ready)
+  if ctx.page_win and st.active then st.active.win = addr(ctx.ret) end
 end
 function H.list_new_pre(ctx)
   local a = ctx.args
@@ -326,7 +330,7 @@ local function install()
   C.malloc = ffi.cast('void* (__cdecl *)(unsigned int)', sym.va('crt_malloc'))
   local function T(name, spec) hook.typed(sym.va(name), SIG[name], spec) end
   T('opt_list_title', { pre = H.list_title_pre, post = H.list_title_post })
-  T('ui_win_new', { pre = H.win_new_pre })
+  T('ui_win_new', { pre = H.win_new_pre, post = H.win_new_post })
   T('ui_list_new', { pre = H.list_new_pre, post = H.list_new_post })
   T('ui_win_list', { pre = H.win_list_pre, post = H.win_list_post })
   T('ui_win_title', { pre = H.win_title_pre })
@@ -385,7 +389,14 @@ function native.status()
     local c = list_cursor(l)
     if c >= 0 and c < list_count(l) then cur = { kind = row_kind(l, c), id = row_id(l, c) } end
   end
+  -- ready: the page window finished opening — retail draws a window's contents once its open progress (+0x54,
+  -- 0..1000) reaches 1000 or it opens at once (+0x58) (window draw SE 0x5e5e00); a page that is still growing = false
+  local ready
+  if open then
+    local w = st.active.win
+    ready = w ~= nil and w ~= 0 and ((mem.read_i32(w + 0x54) or 0) >= 1000 or (mem.read_i32(w + 0x58) or 0) ~= 0)
+  end
   return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur,
-           popup = st.choosing == true }
+           popup = st.choosing == true, ready = ready }
 end
 ui.native = native

@@ -497,6 +497,29 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
     letterbox loop, top bars 0x493f30, HUD 0x48f9a0 / marker 0x48f190, boxes 0x48f590, windows 0x5e5880), parallax
     0x48b860 strip counts, box_place SE = stdcall 8 with the projection inlined, the SE entity bands + body stride,
     the screenshot key (0x494780: BitBlt 640x480 of the back buffer → fs_s%d.bmp).
+- **Owner hand-play fixes (2026-11-28)** — all checked under wine 16:9 (looked at) + the wardrobe one on the owner's
+  Windows copy (dev server, PrintWindow is stale on the D3D11 window: shoot the PRESENTED frame from a late on_frame).
+  - **Wardrobe colours never showed on Windows:** `mod.gfx.blit` used the raw cel getter (rd_418470 / SE 0x4125d0) whose
+    decode (SE 0x412600) applies the bank's CACHED palette (slot +0 entry [variant] +4); retail's draw entry
+    `game_arm_parallax_grade` (SE 0x411da0, thiscall sys, bank, frame) rebuilds that palette from the sheet (= the
+    resource overlay, sub 0x411a40) + the brightness / contrast grade (sys +0x2a8c / +0x2a90, owner's 700 / 850) when the
+    frames are gone.  The preview re-decoded with the old palette and then the world draw saw frames present and never
+    rebuilt.  Wine never primed that cache before the test → looked fine.  blit with a bank index now goes through 0x411da0.
+  - **Paused backdrop scenery shifted** (the snapshot 0x493fe0 runs with a centred 640 view): its two scenery layers
+    (`parallax_strip` 0x494490, stdcall dst, view, layer, factor ‰ 250 / 500) scroll factor × camera → landed cx (1 − f)
+    = 80 / 53 px right.  Hooked: each strip gets the camera at which f × cam = live f × cam + cx.  Live vs paused shot
+    diff 0.0 on every layer.
+  - **Right-edge tile column dropped:** `gfx_map_tiles` (SE 0x48bac0, symgen_manual) walks vp_w/3200 + 2 columns from
+    one left of the camera — exact for 640, one short at 854 when the camera is > 10 px into a tile.  `lea edx,
+    [edx+eax+2]` → +3 (shown before / after at a 23 px offset).
+  - **Title screens** (no room: logos, opening, title, save list; `gfx_title_mode`): the presenter fills the side bars of
+    the presented copy (blurred, dimmed, mirrored continuation of the picture; the opening's full-width alpha fade-ins had
+    been tiled into the bars as a ghost and then snapped black = the flash) + a loader badge top right.
+  - ImGui overlay starts hidden (`ui_show=1`); `mod.ui.native` pages take 8 rows (the 8th lifts window + list 6 px);
+    `status().ready` = page window open progress (+0x54 ≥ 1000 or +0x58; window draw SE 0x5e5e00).  Wardrobe 0.2.0:
+    Preset row (8 whole-outfit looks, "Custom" when mixed), preview waits for `ready`.  `sml up --modcfg mod.key=v`.
+  - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): the four RE facts above (palette cache + grade
+    rebuild, parallax_strip factors, map tile column count, window open progress +0x54).
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still
   assume WSL interop — port them to run under wine.

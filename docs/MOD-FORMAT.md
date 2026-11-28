@@ -373,7 +373,9 @@ keep the value in a Lua variable and reassign it each frame, e.g. `open = mod.ui
   it), never the game or other mods. Widget calls made *outside* a build (e.g. from init) are inert
   no-ops, so they can't crash.
 - **Config:** the UI is on by default once the executor arms; `ui=0` in `oss_loader.cfg` disables it,
-  `ui_key` (a VK code) overrides the F10 toggle, and `ui_hz` sets the build rate (default 30).
+  `ui_key` (a VK code) overrides the F10 toggle, and `ui_hz` sets the build rate (default 30).  The in-game overlay
+  starts HIDDEN (F10 shows it; `ui_show=1` starts it shown); title screens carry a small loader badge ("… N mods
+  loaded · F10: mod panels") drawn by the presenter.
 - **In-game overlay:** in borderless takeover (`ddraw_takeover=1`) the same panels draw as an overlay
   ON TOP of the game frame (F10 toggles), from the same snapshot — no mod change either way.  The
   overlay is mouse-only; the keyboard stays with the game.  Otherwise the panels show in a companion
@@ -512,7 +514,7 @@ local page, err = mod.ui.native.page{
   id = "display", entry = "Display Settings",            -- the Options list row
   entry_help = "Alter the window, widescreen and frame rate settings.",   -- its help line (one line: ~60 chars)
   title = "Options: Display Settings",                    -- the page's title bar (retail style: "Options: …")
-  rows = {                                                 -- 1..7 rows (the page has room for 7 + the 3 buttons)
+  rows = {                                                 -- 1..8 rows (+ the 3 buttons; 8 lifts the page 6 px)
     { label = "Aspect Ratio", labels = { "4:3 (original)", "16:9", ... },   -- 1..13 value texts (the pop-up)
       default = 1,                                         -- 1-based; or a function, read when the page opens
       get = function() return idx end,                     -- the current value (1-based)
@@ -525,7 +527,8 @@ local page, err = mod.ui.native.page{
   on_save = function() end,      -- Save and Exit (also Back / Esc on a page: retail's pages save on Back)
   on_cancel = function() end,    -- left without saving (Cancel Changes → Yes)
 }
-mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil, popup = a row's choice list is up}
+mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil, popup = a row's choice list is up,
+                            ready = the open page's window has finished opening (retail draws its contents only then)}
 ```
 
 Rows are **staged** like retail's own options: a pick only changes the shown value; *Save and Exit* calls `set` for

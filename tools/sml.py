@@ -215,6 +215,11 @@ def cmd_up(a):
     with open(os.path.join(d, "oss_loader.cfg"), "w") as f:
         for k, v in cfg.items():
             f.write(f"{k}={v}\n")
+    if a.modcfg:                          # per-mod settings (oss_mods.cfg: "mod.key = value"), as a player saved them
+        with open(os.path.join(d, "oss_mods.cfg"), "w") as f:
+            for kv in a.modcfg:
+                k, _, v = kv.partition("=")
+                f.write(f"{k} = {v}\n")
 
     import fcntl
     lk = open(os.path.join(HOME, "display.lock"), "w")
@@ -468,6 +473,7 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("up"); p.add_argument("run"); p.add_argument("--edition", default="ense-en")
     p.add_argument("--mods"); p.add_argument("--saves", default="steam"); p.add_argument("--cfg", nargs="*")
+    p.add_argument("--modcfg", nargs="*", help="oss_mods.cfg entries mod.key=value (e.g. wardrobe.arche=hair=Red)")
     p.add_argument("--keep-config", action="store_true", help="also copy config.dat (settings + the last title pick)")
     p.add_argument("--keep-data", action="store_true", help="keep the run's mod_data (mods' first-time setup output) from the previous up")
     p.add_argument("--timeout", type=float, default=90); p.set_defaults(f=cmd_up)

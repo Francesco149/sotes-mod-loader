@@ -613,6 +613,7 @@ const sym_row SYM_ROWS[] = {
     { "gfx_bars_top", SYM_FUNC, { 0x00000000u, 0x00493f30u, 0x00493e70u }, { 0x00000000u, 0x71fc7948u, 0x54a5a847u }, { 0, 163, 163 }, { 0, 3, 3 } },
     { "gfx_hud_extra", SYM_FUNC, { 0x0048e200u, 0x0048f190u, 0x0048f0d0u }, { 0xee33d02eu, 0x76557c1eu, 0x76557c1eu }, { 1221, 1021, 1021 }, { 1, 3, 3 } },
     { "gfx_hud_team", SYM_FUNC, { 0x00000000u, 0x0048f9a0u, 0x0048f8e0u }, { 0x00000000u, 0x8aa4e3a7u, 0x8aa4e3a7u }, { 0, 5104, 5104 }, { 0, 3, 3 } },
+    { "gfx_map_tiles", SYM_FUNC, { 0x00490f30u, 0x0048bac0u, 0x0048ba00u }, { 0x984c0737u, 0x984c0737u, 0x984c0737u }, { 2002, 2002, 2002 }, { 3, 3, 3 } },
     { "gfx_parallax", SYM_FUNC, { 0x00490cd0u, 0x0048b860u, 0x0048b7a0u }, { 0xebe5075fu, 0xebe5075fu, 0xebe5075fu }, { 603, 603, 603 }, { 3, 3, 3 } },
     { "gfx_pool_flush", SYM_FUNC, { 0x0048eac0u, 0x00489650u, 0x00489590u }, { 0xdacfed25u, 0xdacfed25u, 0xdacfed25u }, { 1131, 1131, 1131 }, { 3, 3, 3 } },
     { "gfx_scene_snapshot", SYM_FUNC, { 0x00499100u, 0x00493fe0u, 0x00493f20u }, { 0x8dc386f1u, 0x8dd63ea5u, 0xcd5d1678u }, { 1118, 1189, 1189 }, { 1, 3, 3 } },

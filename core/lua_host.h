@@ -39,6 +39,7 @@ struct lua_State *lh_state(void);
 // Tear down the Lua state (on process detach / clean unload).
 void lh_shutdown(void);
 
+int  lh_mods_ok(void);       // Lua mods loaded without error (the title badge)
 #ifdef __cplusplus
 }
 #endif

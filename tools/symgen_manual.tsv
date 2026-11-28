@@ -127,3 +127,9 @@ gfx_scene_snapshot func ense-jp 0x493f20
 # the Options page's value chooser (thiscall menu, id): a row's pop-up list, open while it runs
 opt_choose        func ense-en  0x588cd0
 opt_choose        func ense-jp  0x587020
+# the map's tile layer → draw pool (SE frame render + scene snapshot call it; view arg): starts one column left of the
+# camera and walks vp_w/3200 + 2 columns (`lea edx, [edx+eax+2]`) — a view not a multiple of 32 px misses the last one
+# (gfx.c raises it to + 3).  2026-11-28.
+gfx_map_tiles     func enold    0x490f30
+gfx_map_tiles     func ense-en  0x48bac0
+gfx_map_tiles     func ense-jp  0x48ba00

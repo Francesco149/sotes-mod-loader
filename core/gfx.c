@@ -603,6 +603,7 @@ static int __fastcall d_fade(void *t, void *edx, int dst) {
 }
 // the one-shot scene re-render into the frame render's cached 640x480 picture: rendered from a centred 640 view, so
 // the picture (drawn centred) lines up with the live frame's sides around it
+static int32_t g_snap_cur;
 typedef void (__fastcall *snapr_t)(void *, void *, int);
 static snapr_t o_snapr;
 static void __fastcall d_snapr(void *t, void *edx, int dst) {
@@ -610,7 +611,9 @@ static void __fastcall d_snapr(void *t, void *edx, int dst) {
     if (!v || v[0x64 / 4] != gfx_view_w() * 100) { o_snapr(t, edx, dst); return; }
     int32_t cur = v[0x60 / 4], vp = v[0x64 / 4];
     v[0x60 / 4] = cur + (vp - 64000) / 2; v[0x64 / 4] = 64000;
+    g_snap_cur = cur;
     o_snapr(t, edx, dst);
+    g_snap_cur = INT32_MIN;
     v[0x60 / 4] = cur; v[0x64 / 4] = vp;
 }
 
@@ -633,6 +636,13 @@ static int __stdcall d_boxp(int a1, int a2, int a3, int a4, int a5, void *who, i
 // the sky's 8 strips stretch; a full 640-wide picture is never stretched
 typedef int (__fastcall *onto_t)(void *, void *, void *, int, int);
 static onto_t o_onto;
+int gfx_title_mode(void) {
+    static const uint16_t ROOM[3] = { 0x2784, 0x3788, 0x3788 };
+    int ed = sym_edition();
+    char *w = world_ptr();
+    if (ed < 0 || ed > 2) return 0;
+    return !w || !*(void **)(w + ROOM[ed]);
+}
 static int __fastcall d_onto(void *src, void *edx, void *dst, int x, int y) {
     uintptr_t ret = (uintptr_t)__builtin_return_address(0);
     if (g_cap && ret == g_snap_sky_ret && g_snap_sky_ret && gfx_view_w() > 640 && on_engine()) {
@@ -715,6 +725,48 @@ static void patch_parallax(uintptr_t fn, uint32_t size) {
            (unsigned)g_sky_ret);
 }
 
+// the map's tile layer (gfx_map_tiles: SE 0x48bac0) starts one column left of the camera and walks vp_w/3200 + 2
+// columns: enough for 640 (a multiple of 32), one short for a wide view whose width is not — the rightmost column went
+// missing whenever the camera sat more than (32 - vw % 32) px into a tile (USER 2026-11-28: "tiles disappear one row
+// before going off screen on the right").  `lea edx, [edx+eax+2]; cmp ecx, edx` → + 3 (the pool flush culls the extra).
+static void patch_tilecols(void) {
+    uint32_t size = 0;
+    uintptr_t fn = sym_va_early("gfx_map_tiles", g_ed, &size);
+    if (!fn) { ml_log("[gfx] gfx_map_tiles not found — the last tile column may drop at wide views"); return; }
+    uint8_t *p = (uint8_t *)fn;
+    for (uint32_t i = 0; i + 6 <= size && i < 0x100; i++) {
+        if (p[i] == 0x8D && p[i + 1] == 0x54 && p[i + 2] == 0x02 && p[i + 3] == 0x02 && p[i + 4] == 0x3B && p[i + 5] == 0xCA) {
+            DWORD old;
+            if (VirtualProtect(p + i + 3, 1, PAGE_EXECUTE_READWRITE, &old)) {
+                p[i + 3] = 3;
+                VirtualProtect(p + i + 3, 1, old, &old);
+                FlushInstructionCache(GetCurrentProcess(), p + i, 6);
+                ml_log("[gfx] map tiles: column count + 3 (%08x)", (unsigned)(fn + i));
+            }
+            return;
+        }
+    }
+    ml_log("[gfx] map tiles: column-count site not found — unchanged");
+}
+
+// the scene snapshot (the menus' backdrop) runs with a centred 640 view (camera + cx); its two scenery layers
+// (parallax_strip: stdcall dst, view, layer, factor ‰ — far 250, near 500) scroll by factor × camera, so they landed
+// cx (1 - f) px right of the live frame around the picture (80 / 53 px at 16:9: "one block of tiles moves right when
+// paused", USER 2026-11-28).  Give each strip the camera at which factor × camera = live factor × camera + cx: every
+// strip is then drawn exactly cx left of where the live frame has it — where the centred picture needs it.
+static int32_t g_snap_cur = INT32_MIN;      // the live view's cur_x while d_snapr runs (INT32_MIN = not in a snapshot)
+typedef int (__stdcall *pstrip_t)(int, int32_t *, int, int);
+static pstrip_t o_pstrip;
+static int __stdcall d_pstrip(int dst, int32_t *view, int layer, int f) {
+    if (g_snap_cur == INT32_MIN || !view || f <= 0 || !on_engine()) return o_pstrip(dst, view, layer, f);
+    int cx = (gfx_view_w() - 640) / 2;
+    int32_t keep = view[0x60 / 4];
+    view[0x60 / 4] = g_snap_cur + (int32_t)(((int64_t)cx * 100000 + f / 2) / f);
+    int r = o_pstrip(dst, view, layer, f);
+    view[0x60 / 4] = keep;
+    return r;
+}
+
 static int hook(const char *name, void *det, void **orig, uintptr_t *va_out, uint32_t *size_out) {
     uint32_t size = 0;
     uintptr_t va = sym_va_early(name, g_ed, &size);   // still hash-checked here: called after sym_init (late) too
@@ -762,6 +814,9 @@ static void gfx_late(void) {
           && hook("cam_follow", (void *)d_follow, (void **)&o_follow, NULL, NULL)
           && hook("camera_snap", (void *)d_snap, (void **)&o_snap, NULL, NULL);
     if (!ok) { g_cap = 0; return; }
+    if (!hook("parallax_strip", (void *)d_pstrip, (void **)&o_pstrip, NULL, NULL))
+        ml_log("[gfx] parallax_strip not hooked — paused backdrops' scenery layers sit off at wide views");
+    if (g_cap) patch_tilecols();
     g_frame_end = g_frame_va + fsize;
     g_par_end = g_par_va + psize;
     if (g_cap) patch_parallax(g_par_va, psize);
@@ -837,17 +892,24 @@ static int l_blit(lua_State *L) {
     if (!g_bb_obj) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
     double a = luaL_checknumber(L, 1);
     int frame = (int)luaL_checkinteger(L, 2), x = (int)luaL_checkinteger(L, 3), y = (int)luaL_checkinteger(L, 4);
-    void *slot;
-    if (a >= 0 && a < 4096) {
-        static const uint16_t BANKS[3] = { 0xaac, 0xb08, 0xb04 };
-        uintptr_t sys = sym_va("g_sys");
-        int ed = sym_edition();
-        if (!sys || ed < 0 || ed > 2) { lua_pushnil(L); lua_pushstring(L, "no sys"); return 2; }
-        slot = *(void **)(sys + BANKS[ed] + 4 * (int)a);
-    } else slot = (void *)(uintptr_t)a;
-    uintptr_t res = sym_va("rd_418470"), bk = sym_va("blt_keyed");
-    if (!slot || !res || !bk) { lua_pushnil(L); lua_pushstring(L, "no bank / symbols"); return 2; }
-    void *cel = ((void *(__fastcall *)(void *, void *, int))res)(slot, NULL, frame & 0xffff);
+    void *slot, *cel;
+    uintptr_t bk = sym_va("blt_keyed");
+    if (!bk) { lua_pushnil(L); lua_pushstring(L, "no blt_keyed"); return 2; }
+    if (a >= 0 && a < 8192) {
+        // a bank index: retail's own draw entry (SE 0x411da0, thiscall sys, bank, frame).  It (re)builds the bank's
+        // palette from the sheet (the resource overlay: a recolour) + the brightness / contrast grade before decoding,
+        // and caches it on the bank.  The raw cel getter (rd_418470 / SE 0x4125d0) decodes with that CACHED palette:
+        // after a recolour + sprites.reload it drew the old colours, and its decode then made the world draw skip the
+        // rebuild too (frames present) — a wardrobe change never showed where the grade is on (USER, 2026-11-28).
+        uintptr_t sys = sym_va("g_sys"), draw = sym_va("game_arm_parallax_grade");
+        if (!sys || !draw) { lua_pushnil(L); lua_pushstring(L, "no sys / draw entry"); return 2; }
+        cel = ((void *(__fastcall *)(void *, void *, int, int))draw)((void *)sys, NULL, (int)a & 0xffff, frame & 0xffff);
+    } else {
+        slot = (void *)(uintptr_t)a;             // a raw slot pointer: no palette rebuild (no bank index to grade)
+        uintptr_t res = sym_va("rd_418470");
+        if (!res) { lua_pushnil(L); lua_pushstring(L, "no rd_418470"); return 2; }
+        cel = ((void *(__fastcall *)(void *, void *, int))res)(slot, NULL, frame & 0xffff);
+    }
     if (!cel) { lua_pushnil(L); lua_pushstring(L, "no such frame"); return 2; }
     ((int (__fastcall *)(void *, void *, void *, int, int))bk)(cel, NULL, g_bb_obj, x, y);
     lua_pushboolean(L, 1);

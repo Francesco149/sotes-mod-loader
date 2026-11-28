@@ -704,7 +704,9 @@ static bool draw_from_snapshot(const Snapshot &snap) {
 // triple buffer just degenerates to same-thread latest-wins — no contention, no new machinery.
 static bool g_ov_started = false;      // engine-thread ImGui context + backends are up
 static bool g_ov_failed  = false;      // init failed once — don't retry every present
-static bool g_ov_visible = true;       // F10 show/hide (toggled from ui_overlay_wndproc)
+static bool g_ov_visible = false;      // F10 show/hide (toggled from ui_overlay_wndproc).  Starts HIDDEN (USER 2026-11-28:
+                                       // a player launches into the game; the title's "mods loaded" line names the key);
+                                       // ui_show=1 in oss_loader.cfg starts it shown (dev).
 static bool g_ov_have    = false;      // a snapshot has been fetched at least once
 
 static bool overlay_init(void *dev_, void *ctx_, void *hwnd_) {
@@ -721,6 +723,8 @@ static bool overlay_init(void *dev_, void *ctx_, void *hwnd_) {
       if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(f, 18.0f, NULL, ui_glyph_ranges()); else io.Fonts->AddFontDefault(); }
     apply_theme();
     g_dock_pref = ddp_dock_width() > 0;
+    g_ov_visible = config_get_int("ui_show", 0) != 0;
+    if (g_dock_pref && !g_ov_visible) ddp_request(0, -1);   // hidden: no sidebar either (F10 brings both back)
     if (!ImGui_ImplWin32_Init(hwnd)) { ml_log("[ui] overlay ImGui_ImplWin32_Init failed"); ImGui::DestroyContext(); return false; }
     if (!ImGui_ImplDX11_Init(dev, ctx)) { ml_log("[ui] overlay ImGui_ImplDX11_Init failed"); ImGui_ImplWin32_Shutdown(); ImGui::DestroyContext(); return false; }
     ml_log("[ui] in-game overlay up (engine-thread ImGui on the takeover device; F10 toggles)");
