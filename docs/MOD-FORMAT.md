@@ -560,6 +560,8 @@ mod.gfx.info() -> {
 mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
 mod.gfx.monitor() -> {w, h, hz}
 mod.gfx.trace() -> the last 256 world renders {time ms, shown ms, alpha, camera x, leader x} (debug)
+mod.gfx.blit(bank | slot, frame, x, y) -> true | nil, why   -- a sprite cel into the frame being presented (call from
+                                 -- mod.on_frame); 640 x 480 UI coordinates; retail's resolver + keyed blit
 ```
 
 oss_loader.cfg: `wide=0` (stock 640 back buffer), `aspect=`, `fps=` (boot values; `display.*` in oss_mods.cfg — the
