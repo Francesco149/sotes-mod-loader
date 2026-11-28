@@ -467,6 +467,12 @@ static void apply_requests(HWND hwnd) {
 }
 
 static void e_resize_swap(int w, int h);
+// aspect "auto" = the shape of the monitor the game window is on
+static void monitor_output(HWND hwnd) {
+    MONITORINFO mi; mi.cbSize = sizeof mi;
+    if (hwnd && GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi))
+        gfx_set_output(mi.rcMonitor.right - mi.rcMonitor.left, mi.rcMonitor.bottom - mi.rcMonitor.top);
+}
 // mod.gfx.apply's window requests, between frames: display mode (1 borderless / 2 windowed), windowed scale, filter;
 // and keeping a windowed client at its whole multiple of the view when the aspect (view width) changed.
 static int g_win_vw;   // the view width the windowed client was last sized for
@@ -512,10 +518,11 @@ static void apply_gfx_requests(HWND hwnd) {
 static void ddp_engine_present(HWND hwnd, const Frame *f) {
     if (!f || !f->buf || f->w <= 0 || f->h <= 0) return;
     if (!g_e_ready) {   // create fail -> stays 0 -> game presents (fallback)
+        monitor_output(hwnd);   // aspect "auto" sizes the first window
         if (!e_create(hwnd)) return;
         g_e_ready = 1; g_win_vw = gfx_view_w();
         gfx_set_presenting(1);
-        gfx_set_output(g_e_bbw - g_dock_w, g_e_bbh);
+        monitor_output(hwnd);
     }
     if (g_pend_dock >= 0 || g_pend_int >= 0) apply_requests(hwnd);
     if (g_pend_mode >= 0 || g_pend_scale >= 0 || g_pend_filter >= 0 || (g_tk_mode == 2 && g_win_vw != gfx_view_w()))
@@ -578,7 +585,7 @@ static void e_resize_swap(int w, int h) {
     ID3D11Texture2D *bb = NULL;
     if (SUCCEEDED(g_e_swap->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) { g_e_dev->CreateRenderTargetView(bb, NULL, &g_e_rtv); bb->Release(); }
     g_e_bbw = w; g_e_bbh = h;
-    gfx_set_output(w - g_dock_w, h);
+    monitor_output(g_game_hwnd);
     ui_mark_resized();
 }
 extern "C" void ddp_on_resize(int w, int h) {
@@ -590,7 +597,7 @@ extern "C" void ddp_on_resize(int w, int h) {
     ID3D11Texture2D *bb = NULL;
     if (SUCCEEDED(g_e_swap->GetBuffer(0, IID_PPV_ARGS(&bb))) && bb) { g_e_dev->CreateRenderTargetView(bb, NULL, &g_e_rtv); bb->Release(); }
     g_e_bbw = w; g_e_bbh = h;
-    gfx_set_output(w - g_dock_w, h);
+    monitor_output(g_game_hwnd);
     ui_mark_resized();                                                 // nudge overlay windows back on-screen
     if (g_e_haveframe) e_present_frame(g_game_hwnd, &g_e_lastframe);   // repaint live during the drag
 }

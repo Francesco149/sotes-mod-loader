@@ -53,7 +53,7 @@ static volatile int g_vw = 640;      // the logical view width
 static volatile int g_hud = 100;
 static volatile int g_presenting;    // the takeover presenter shows our crop
 static int g_out_w = 640, g_out_h = 480;
-static char g_aspect[8] = "16:9";
+static char g_aspect[8] = "auto";
 static volatile LONG g_stats_remap, g_stats_stretch, g_stats_world, g_stats_copyout, g_stats_save, g_stats_restore;
 
 // ── the back buffer ──
@@ -79,7 +79,7 @@ static int width_for(const char *a) {
     if (!strcmp(a, "16:9")) r = 16.0 / 9.0;
     else if (!strcmp(a, "16:10")) r = 16.0 / 10.0;
     else if (!strcmp(a, "21:9")) r = 21.0 / 9.0;
-    else if (!strcmp(a, "auto")) r = g_out_h > 0 ? (double)g_out_w / g_out_h : 4.0 / 3.0;
+    else if (!strcmp(a, "auto")) r = g_out_h > 0 ? (double)g_out_w / g_out_h : 16.0 / 9.0;
     int w = (int)(480.0 * r + 0.5);
     w = (w + 1) & ~1;                       // even: the centring offset is whole
     if (w < 640) w = 640;
@@ -435,6 +435,20 @@ static void interp_apply(void) {          // before the world passes
     int32_t *v = view_ptr();
     if (!w || !v) return;
     int c = g_icur, p = 1 - g_icur, k = 0;
+    // the camera first, to whole pixels (the projector floors world/100 and cam/100 apart: a fractional camera
+    // against a fractional sprite would wobble a pixel); moving entities shift by the same fraction, so where they
+    // land on screen depends only on their own blend
+    int32_t camd = 0, wx = 0, wy = 0;
+    int32_t *cx = &v[0x60 / 4], *cy = &v[0x5c / 4];
+    if (*cx == g_icam[c][0] && *cy == g_icam[c][1] && abs(g_icam[c][0] - g_icam[p][0]) <= 25600 && abs(g_icam[c][1] - g_icam[p][1]) <= 25600
+        && (g_icam[c][0] != g_icam[p][0] || g_icam[c][1] != g_icam[p][1])) {
+        int32_t lx = lerp_i(g_icam[p][0], g_icam[c][0], a), ly = lerp_i(g_icam[p][1], g_icam[c][1], a);
+        wx = lx >= 0 ? lx / 100 * 100 : -((-lx + 99) / 100 * 100);
+        wy = ly >= 0 ? ly / 100 * 100 : -((-ly + 99) / 100 * 100);
+        camd = 1;
+        interp_undo(cx); interp_undo(cy);
+        *cx = wx; *cy = wy;
+    }
     for (unsigned b = 0; b < sizeof IBANDS / sizeof IBANDS[0]; b++)
         for (int i = 0; i < IBANDS[b].n; i++, k++) {
             isamp_t *sc = &g_is[c][k], *sp = &g_is[p][k];
@@ -454,15 +468,13 @@ static void interp_apply(void) {          // before the world passes
                 int32_t *bx = (int32_t *)(body + j * 0x294 + 4), *by = bx + 1;
                 if (sc->x[j] == sp->x[j] && sc->y[j] == sp->y[j]) continue;
                 interp_undo(bx); interp_undo(by);
-                *bx = lerp_i(sp->x[j], sc->x[j], a); *by = lerp_i(sp->y[j], sc->y[j], a);
+                if (camd) {   // the offset from the camera, blended (one rounding: a sprite riding the camera stays put)
+                    *bx = wx + lerp_i(sp->x[j] - g_icam[p][0], sc->x[j] - g_icam[c][0], a);
+                    *by = wy + lerp_i(sp->y[j] - g_icam[p][1], sc->y[j] - g_icam[c][1], a);
+                } else { *bx = lerp_i(sp->x[j], sc->x[j], a); *by = lerp_i(sp->y[j], sc->y[j], a); }
                 InterlockedIncrement(&g_i_lerped);
             }
         }
-    int32_t *cx = &v[0x60 / 4], *cy = &v[0x5c / 4];
-    if (*cx == g_icam[c][0] && *cy == g_icam[c][1] && abs(g_icam[c][0] - g_icam[p][0]) <= 25600 && abs(g_icam[c][1] - g_icam[p][1]) <= 25600) {
-        interp_undo(cx); interp_undo(cy);
-        *cx = lerp_i(g_icam[p][0], g_icam[c][0], a); *cy = lerp_i(g_icam[p][1], g_icam[c][1], a);
-    }
     interp_trace(now, shown, a);
 }
 // debug trace: per world render, (time, shown time, alpha, camera x, leader x) as drawn
@@ -740,7 +752,7 @@ void gfx_early_init(void) {
     const char *a = config_get_str("aspect", NULL);
     const char *m = config_mod_get("display.aspect");
     if (m && *m) a = m;
-    gfx_set_aspect(a && *a ? a : "16:9");
+    gfx_set_aspect(a && *a ? a : "auto");
     const char *hm = config_mod_get("display.hud");
     gfx_set_hud(hm && *hm ? atoi(hm) : config_get_int("hud", 100));
     {   // frame rate: oss_mods.cfg display.fps (the display mod) over oss_loader.cfg fps
