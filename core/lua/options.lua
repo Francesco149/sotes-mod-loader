@@ -191,11 +191,14 @@ function H.win_list_pre(ctx)
   elseif st.popup_for then                                                          -- our choice pop-up
     local h = 28 * a[8] + 72
     if a[4] + h > 464 then a[4] = math.max(8, 464 - h) end
+    st.popup_rect = { x = a[3], y = a[4], w = a[5], h = h }   -- status().popup_rect (640 x 480 UI coordinates)
     st.popup_for = nil
+    ctx.popup = true
   end
 end
 function H.win_list_post(ctx)
   if ctx.opts then st.opts_list = mem.read_u32(addr(ctx.args[11])) or 0 end
+  if ctx.popup then st.popup_list = mem.read_u32(addr(ctx.args[11])) or 0 end
 end
 function H.win_title_pre(ctx)
   local p = st.active
@@ -281,6 +284,7 @@ function H.label_pre(ctx)
   local r = ours(ctx.args[1]); if not r then return end
   ffi.copy(ctx.args[2], r.label); ctx.blocked, ctx.ret = true, ctx.args[2]
   st.popup_for = r                                      -- the pop-up's window is made right after its label
+  st.popup_row, st.popup_list = r, nil
 end
 function H.choices_pre(ctx)
   local r = ours(ctx.args[1]); if not r then return end
@@ -391,12 +395,18 @@ function native.status()
   end
   -- ready: the page window finished opening — retail draws a window's contents once its open progress (+0x54,
   -- 0..1000) reaches 1000 or it opens at once (+0x58) (window draw SE 0x5e5e00); a page that is still growing = false
+  local pc                                   -- the highlighted choice of the open list (1-based = the row's labels)
+  if st.choosing == true and st.popup_list and st.popup_list ~= 0 and list_hdr(st.popup_list) ~= 0 then
+    local c = list_cursor(st.popup_list)
+    if c >= 0 and c < list_count(st.popup_list) then pc = c + 1 end
+  end
   local ready
   if open then
     local w = st.active.win
     ready = w ~= nil and w ~= 0 and ((mem.read_i32(w + 0x54) or 0) >= 1000 or (mem.read_i32(w + 0x58) or 0) ~= 0)
   end
   return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur,
-           popup = st.choosing == true, ready = ready }
+           popup = st.choosing == true, popup_rect = st.choosing == true and st.popup_rect or nil, ready = ready,
+           popup_row = st.choosing == true and st.popup_row and st.popup_row.label or nil, popup_cursor = pc }
 end
 ui.native = native

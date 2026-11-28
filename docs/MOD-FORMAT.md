@@ -529,6 +529,8 @@ local page, err = mod.ui.native.page{
   on_cancel = function() end,    -- left without saving (Cancel Changes → Yes)
 }
 mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil, popup = a row's choice list is up,
+                            popup_rect = {x, y, w, h} of that choice list (640 x 480 UI coordinates) while it is up,
+                            popup_row = its row's label, popup_cursor = the highlighted choice (1-based, = labels),
                             ready = the open page's window has finished opening (retail draws its contents only then)}
 ```
 
