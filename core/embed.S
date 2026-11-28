@@ -36,3 +36,7 @@ _oss_lua_image:
 _oss_lua_maps:
     .incbin "lua/maps.lua"
     .byte 0
+    .globl _oss_lua_options
+_oss_lua_options:
+    .incbin "lua/options.lua"
+    .byte 0

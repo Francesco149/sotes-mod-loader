@@ -190,6 +190,19 @@ static void items_lua_init(lua_State *L) {
     exec_push_on_frame(L);
     if (lua_pcall(L, 9, 0, 0) != 0) { ml_log("[items] items.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
 }
+// mod.ui.native (api 1.14) — core/lua/options.lua: mod pages inside the game's own Options (SE editions); hooks arm
+// on the first page() call.
+extern const char oss_lua_options[];
+static void options_lua_init(lua_State *L) {
+    if (luaL_loadstring(L, oss_lua_options) != 0) { ml_log("[options] options.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); return; }
+    hooks_push_table(L);
+    mem_push_lua(L);
+    sym_push_lua(L);
+    lua_pushcfunction(L, l_title_log);
+    ui_push_table(L);
+    lua_pushcfunction(L, l_edition_tag);
+    if (lua_pcall(L, 6, 0, 0) != 0) { ml_log("[options] options.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
+}
 // Pure-Lua shared modules (core/lua/fs.lua → mod.fs + mod.steam, core/lua/image.lua → mod.image): each chunk is
 // called once with (log) and returns a table of {name = module}; every mod's `mod` table gets the same modules.
 extern const char oss_lua_fs[], oss_lua_image[], oss_lua_maps[];
@@ -421,6 +434,7 @@ int lh_init(void) {
     script_lua_init(g_L);       // mod.game.script / sound (core/lua/script.lua)
     sprites_lua_init(g_L);      // mod.game.sprites (core/lua/sprites.lua)
     items_lua_init(g_L);        // mod.game.items additions (core/lua/items.lua; after sprites: icons, actors.define)
+    options_lua_init(g_L);      // mod.ui.native (core/lua/options.lua; needs mod.ui: after ui_init)
     config_lua_init(g_L);       // the mod.config factory (mod.toml [config] schema + oss_mods.cfg)
     lib_lua_init(g_L, "fs.lua", oss_lua_fs, 0);        // mod.fs / mod.steam
     lib_lua_init(g_L, "image.lua", oss_lua_image, 0);  // mod.image

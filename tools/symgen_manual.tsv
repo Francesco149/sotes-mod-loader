@@ -67,3 +67,57 @@ item_use          func ense-jp  0x5d7e90
 item_take         func enold    0x406500
 item_take         func ense-en  0x4039e0
 item_take         func ense-jp  0x403a30
+# Options pages (api 1.14, core/lua/options.lua; 2026-11-28).  The Options list (title; in-game it is the system menu's
+# case 23 via ui_win_list), the options page (41 = Graphics "Options: Screen Settings"), the page's per-id label / value /
+# choices / help (stdcall), the settings table object pointer (sys +0x330 EN / +0x32c JP) and its set / commit, the
+# generic window / list primitives, and the "Options" title string (pointer compared, both lists use it).
+opt_list_title    func ense-en  0x58b0d0
+opt_list_title    func ense-jp  0x589420
+opt_page          func ense-en  0x587500
+opt_page          func ense-jp  0x585880
+opt_value         func ense-en  0x589fa0
+opt_value         func ense-jp  0x5882f0
+opt_label         func ense-en  0x5889a0
+opt_label         func ense-jp  0x586cf0
+opt_choices       func ense-en  0x589470
+opt_choices       func ense-jp  0x5877c0
+opt_help          func ense-en  0x589d20
+opt_help          func ense-jp  0x588070
+opt_commit        func ense-en  0x5886e0
+opt_commit        func ense-jp  0x586a30
+opt_set           func ense-en  0x588690
+opt_set           func ense-jp  0x5869e0
+ui_win_new        func ense-en  0x5e59a0
+ui_win_new        func ense-jp  0x5e3540
+ui_list_new       func ense-en  0x5e6660
+ui_list_new       func ense-jp  0x5e41d0
+ui_win_list       func ense-en  0x40cf90
+ui_win_list       func ense-jp  0x40d050
+ui_win_title      func ense-en  0x414a90
+ui_win_title      func ense-jp  0x414a80
+ui_list_add       func ense-en  0x5e8930
+ui_list_add       func ense-jp  0x5e64c0
+ui_list_text      func ense-en  0x5e8d20
+ui_list_text      func ense-jp  0x5e68d0
+ui_text_set       func ense-en  0x5e8610
+ui_text_set       func ense-jp  0x5e6180
+opt_settings      data ense-en  0x92b238
+opt_settings      data ense-jp  0x9263a4
+opt_title_str     data ense-en  0x923f30
+opt_title_str     data ense-jp  0x91eec0
+# Graphics layer (gfx.c, api 1.14; 2026-11-28).  The room frame render's world passes and HUD (SE sub_488E80 =
+# rd_48c150): parallax backdrop (thiscall bg, dst, view*: 8 sky strips + 2 x 9 layer strips of 80 px), the
+# draw-pool flush (thiscall view, dst), the two HUD calls (thiscall hud, dst, a; thiscall hud, dst, view*),
+# the top letterbox (stdcall dst, h, 1).
+gfx_parallax      func enold    0x490cd0
+gfx_parallax      func ense-en  0x48b860
+gfx_parallax      func ense-jp  0x48b7a0
+gfx_pool_flush    func enold    0x48eac0
+gfx_pool_flush    func ense-en  0x489650
+gfx_pool_flush    func ense-jp  0x489590
+gfx_hud_team      func ense-en  0x48f9a0
+gfx_hud_team      func ense-jp  0x48f8e0
+gfx_hud_extra     func ense-en  0x48f190
+gfx_hud_extra     func ense-jp  0x48f0d0
+gfx_bars_top      func ense-en  0x493f30
+gfx_bars_top      func ense-jp  0x493e70

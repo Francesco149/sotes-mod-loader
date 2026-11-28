@@ -1,0 +1,8 @@
+[mod]
+id = "optdemo"
+name = "Options page demo (test)"
+version = "0.1.0"
+description = "tests/options.sh: a page in the game's Options with a staged row, a live row, a long list and a greyed row."
+target_games = ["sotes_en"]
+[loader]
+api = "1.13"
