@@ -371,8 +371,16 @@ function native.page(spec)
   logf('page "%s": %d rows (ids %d..%d), entry %d', p.entry, #p.rows, p.rows[1].id, p.rows[#p.rows].id, p.entry_id)
   return p
 end
+-- status().cursor = the highlighted row {kind, id} of the open page (else of the Options list): retail's buttons are
+-- kind 3 ids 36 Default Settings, 37 Cancel Changes, 35 Save and Exit; rows kind 0 with the page's ids (row.id)
 function native.status()
   local open = st.active and st.active.id or nil
-  return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr }
+  local l = st.active and st.active.list or st.opts_list
+  local cur
+  if l and l ~= 0 and list_hdr(l) ~= 0 then
+    local c = list_cursor(l)
+    if c >= 0 and c < list_count(l) then cur = { kind = row_kind(l, c), id = row_id(l, c) } end
+  end
+  return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur }
 end
 ui.native = native
