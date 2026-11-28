@@ -99,9 +99,10 @@ void gfx_set_output(int w, int h) {
 }
 
 // ── render contexts (engine thread only) ──
-enum { CX_CENTER = 0, CX_WORLD, CX_HUD, CX_STRETCH };
+enum { CX_CENTER = 0, CX_WORLD, CX_HUD, CX_STRETCH, CX_SNAPSKY };
 static int g_cx[32], g_depth;
 static int g_cx_override = -1;        // one call's mode (a blt_onto we classified by its call site)
+static IDirectDrawSurface7 *g_ov_dst; // CX_SNAPSKY: the cached scene picture its stretched sky strips go to
 static inline void cx_push(int c) { if (g_depth < 32) g_cx[g_depth] = c; g_depth++; }
 static inline void cx_pop(void) { if (g_depth > 0) g_depth--; }
 static inline int cx_now(void) {
@@ -220,6 +221,13 @@ static HRESULT copy_out(IDirectDrawSurface7 *s, LPRECT dst, IDirectDrawSurface7 
 }
 
 static HRESULT STDMETHODCALLTYPE h_Blt(IDirectDrawSurface7 *s, LPRECT dst, IDirectDrawSurface7 *src, LPRECT sr, DWORD fl, LPDDBLTFX fx) {
+    if (g_cx_override == CX_SNAPSKY && s == g_ov_dst && dst && on_engine()) {   // the menus' scene re-render: its sky
+        int vw = gfx_view_w(), cx = (vw - 640) / 2;                              // as the live frame shows it (stretched)
+        RECT r = *dst;
+        r.left = (int)((int64_t)r.left * vw / 640) - cx; r.right = (int)((int64_t)r.right * vw / 640) - cx;
+        if (r.right <= 0 || r.left >= 640) return DD_OK;
+        return o_Blt(s, &r, src, sr, fl, fx);
+    }
     if (src == g_bb && s != g_bb && src && gfx_view_w() != 640 && on_engine() && cx_now() == CX_CENTER)   // (the HUD's
         // target portrait crops the screen at the target's projected spot — world coordinates: as it is)
         return copy_out(s, dst, src, sr, fl, fx);
@@ -535,7 +543,7 @@ static void *__fastcall d_snap(void *t, void *edx, void *a2) {
 }
 
 // the frame render: world passes → WORLD, its own direct blits (letterbox) → STRETCH
-static uintptr_t g_frame_va, g_frame_end, g_par_va, g_par_end, g_sky_ret;
+static uintptr_t g_frame_va, g_frame_end, g_par_va, g_par_end, g_sky_ret, g_snap_sky_ret;
 typedef int (__fastcall *frame_t)(void *, void *, int, int, int);
 static frame_t o_frame;
 static int __fastcall d_frame(void *t, void *edx, int a2, int a3, int a4) {
@@ -623,9 +631,17 @@ typedef int (__fastcall *onto_t)(void *, void *, void *, int, int);
 static onto_t o_onto;
 static int __fastcall d_onto(void *src, void *edx, void *dst, int x, int y) {
     uintptr_t ret = (uintptr_t)__builtin_return_address(0);
+    if (g_cap && ret == g_snap_sky_ret && g_snap_sky_ret && gfx_view_w() > 640 && on_engine()) {
+        int keep = g_cx_override;
+        g_cx_override = CX_SNAPSKY; g_ov_dst = dst ? *(IDirectDrawSurface7 **)((char *)dst + 0x2c) : NULL;
+        int r = o_onto(src, edx, dst, x, y);
+        g_cx_override = keep; g_ov_dst = NULL;
+        return r;
+    }
     if (!g_cap || dst != g_bb_obj || gfx_view_w() == 640 || !on_engine()) return o_onto(src, edx, dst, x, y);
     int sw = src ? *(int *)((char *)src + 0xb8) : 0;
     int ov = -1;
+
     if (ret == g_sky_ret) ov = CX_STRETCH;
     else if (ret >= g_frame_va && ret < g_frame_end) ov = sw >= 640 ? CX_CENTER : CX_STRETCH;
     if (ov < 0) return o_onto(src, edx, dst, x, y);
@@ -724,6 +740,7 @@ static DWORD WINAPI gfx_waiter(void *unused) {
     return 0;
 }
 
+static uintptr_t g_snap_va; static uint32_t g_snap_size;
 static void gfx_late(void) {
     if (sym_edition() != g_ed) { ml_log("[gfx] edition not confirmed — wide off"); g_cap = 0; return; }
     uint32_t fsize = 0, psize = 0;
@@ -734,7 +751,7 @@ static void gfx_late(void) {
           && hook("gfx_hud_extra", (void *)d_hud_extra, (void **)&o_hud_extra, NULL, NULL)
           && hook("gfx_bars_top", (void *)d_bars, (void **)&o_bars, NULL, NULL)
           && hook("scene_fade_grid_render", (void *)d_fade, (void **)&o_fade, NULL, NULL)
-          && hook("gfx_scene_snapshot", (void *)d_snapr, (void **)&o_snapr, NULL, NULL)
+          && hook("gfx_scene_snapshot", (void *)d_snapr, (void **)&o_snapr, &g_snap_va, &g_snap_size)
           && hook("box_place", (void *)d_boxp, (void **)&o_boxp, NULL, NULL)
           && hook("blt_onto", (void *)d_onto, (void **)&o_onto, NULL, NULL)
           && hook("blt_alpha", (void *)d_alpha, (void **)&o_alpha, NULL, NULL)
@@ -744,6 +761,10 @@ static void gfx_late(void) {
     g_frame_end = g_frame_va + fsize;
     g_par_end = g_par_va + psize;
     if (g_cap) patch_parallax(g_par_va, psize);
+    for (uint32_t i = 0; g_snap_va && i + 7 < g_snap_size && i < 0x80; i++) {   // its sky loop's blt_onto (mov ecx, eax; call)
+        const uint8_t *p = (const uint8_t *)g_snap_va;
+        if (p[i] == 0x8B && p[i + 1] == 0xC8 && p[i + 2] == 0xE8) { g_snap_sky_ret = g_snap_va + i + 7; break; }
+    }
     ml_log("[gfx] render hooks armed (frame %08x, parallax %08x)", (unsigned)g_frame_va, (unsigned)g_par_va);
 }
 

@@ -481,7 +481,7 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
   - **Menus' backdrop:** the frame render's `field_20` path re-renders the scene ONCE into a cached 640 x 480 surface
     (SE 0x489340 id 1003; renderer 0x493fe0) and blits it each frame: 0x493fe0 runs with a centred 640 view; the sides =
     the last live frame's world strips (saved after each pool flush, repainted after that blit); side strips blanked
-    after every present.  Known: a faint seam in the sky at the column edges there (the snapshot's sky is unstretched).
+    after every present; its sky loop's strips are stretched like the live frame's (offset by the centring): no seam.
   - **High refresh** (`fps` auto / N): the room loop ticks at ~62.5 Hz (16 ms GetTickCount budget) and renders + flips
     between ticks as fast as the presenter lets it.  Samples at each tick's camera follow (end of the update): camera
     + body[0..7] x/y of every live entity in the six SE bands (+0x1060 ×64, +0x1160 ×32, +0x11e0 ×128, +0x13e0 ×2048,
