@@ -43,6 +43,11 @@
 #define TIMEOUT_MS 60000
 
 static int g_ed = -1;
+static int g_want_wide;
+static double now_ms(void);              // the high-refresh half (below) shares the present clock
+static double g_pres_last, g_R;
+static volatile int g_fps;
+int ddp_vsync_on(void);
 static volatile int g_cap;           // the back buffer was created WMAX wide
 static volatile int g_vw = 640;      // the logical view width
 static volatile int g_hud = 100;
@@ -105,10 +110,13 @@ static inline int cx_now(void) {
 }
 static inline int on_engine(void) { return GetCurrentThreadId() == exec_main_tid(); }
 
-// the x offset a screen-space rect [l, r) gets now
-static int hud_off(int l, int r) {
+// the x offset a HUD rect [l, r) x [t, ..) gets now.  Panels, not pieces: the bottom row is the coin counter (left)
+// and the hotbar + target window (right: the hotbar slides left of the target window, crossing the middle); above
+// it, by the half a piece sits in.
+static int hud_off_y(int l, int r, int t) {
     int cx = (gfx_view_w() - 640) / 2;
     int edge = cx * g_hud / 100;
+    if (t >= 400) return r <= 140 ? cx - edge : cx + edge;
     if (r <= 330) return cx - edge;           // the left half: towards the left edge
     if (l >= 310) return cx + edge;           // the right half
     return cx;                                // straddles the middle: centred
@@ -123,7 +131,7 @@ static void remap_rect(RECT *r, int mode, int fill) {
         InterlockedIncrement(&g_stats_stretch);
         return;
     }
-    int d = mode == CX_HUD ? hud_off(r->left, r->right) : cx;
+    int d = mode == CX_HUD ? hud_off_y(r->left, r->right, r->top) : cx;
     r->left += d; r->right += d;
     InterlockedIncrement(&g_stats_remap);
 }
@@ -170,6 +178,20 @@ static void side_io(int save) {
 // after each present: the side strips go black, so a screen that never draws there shows a clean pillarbox (not
 // the last frame's leftovers)
 void gfx_after_present(void) {
+    double t = now_ms();
+    if (g_pres_last) {
+        double d = t - g_pres_last;
+        if (d > 2 && d < 50) g_R = g_R ? g_R * 0.9 + d * 0.1 : d;
+    }
+    g_pres_last = t;
+    if (g_fps > 0 && !ddp_vsync_on()) {        // a cap without vsync: pace the loop (sleep most, spin the rest)
+        static double next;
+        double slot = 1000.0 / g_fps;
+        if (!next || t - next > slot * 2) next = t;
+        next += slot;
+        for (;;) { double r = next - now_ms(); if (r <= 0) break; if (r > 2) Sleep((DWORD)(r - 1.5)); }
+        g_pres_last = now_ms();
+    }
     int vw = gfx_view_w();
     if (!g_cap || vw == 640 || !g_bb || !o_Blt) return;
     int cx = (vw - 640) / 2;
@@ -198,7 +220,8 @@ static HRESULT copy_out(IDirectDrawSurface7 *s, LPRECT dst, IDirectDrawSurface7 
 }
 
 static HRESULT STDMETHODCALLTYPE h_Blt(IDirectDrawSurface7 *s, LPRECT dst, IDirectDrawSurface7 *src, LPRECT sr, DWORD fl, LPDDBLTFX fx) {
-    if (src == g_bb && s != g_bb && src && gfx_view_w() != 640 && on_engine() && cx_now() != CX_WORLD)
+    if (src == g_bb && s != g_bb && src && gfx_view_w() != 640 && on_engine() && cx_now() == CX_CENTER)   // (the HUD's
+        // target portrait crops the screen at the target's projected spot — world coordinates: as it is)
         return copy_out(s, dst, src, sr, fl, fx);
     if (s == g_bb && dst && gfx_view_w() != 640 && on_engine()) {
         int mode = cx_now();
@@ -206,7 +229,24 @@ static HRESULT STDMETHODCALLTYPE h_Blt(IDirectDrawSurface7 *s, LPRECT dst, IDire
         RECT r = *dst;
         int fill = (fl & DDBLT_COLORFILL) != 0;
         int full = r.left == 0 && r.top == 0 && r.right == 640 && r.bottom == 480;
+        int stretched = mode == CX_STRETCH || (fill && r.left <= 0 && r.right >= 640);
         remap_rect(&r, mode, fill);
+        RECT q;
+        if (mode == CX_CENTER && !stretched) {   // UI made for a 640 screen stays in the 4:3 column (the title carousel)
+            int cx = (gfx_view_w() - 640) / 2;
+            if (r.right <= cx || r.left >= cx + 640) return DD_OK;
+            if (r.left < cx || r.right > cx + 640) {
+                if (src && sr && sr->right - sr->left == r.right - r.left) {   // 1:1: trim the source with it
+                    q = *sr;
+                    if (r.left < cx) { q.left += cx - r.left; r.left = cx; }
+                    if (r.right > cx + 640) { q.right -= r.right - (cx + 640); r.right = cx + 640; }
+                    sr = &q;
+                } else if (!src) {
+                    if (r.left < cx) r.left = cx;
+                    if (r.right > cx + 640) r.right = cx + 640;
+                }
+            }
+        }
         HRESULT hr = o_Blt(s, &r, src, sr, fl, fx);
         if (full && src && src == g_side.snap && g_side.vw == gfx_view_w()) side_io(0);   // the snapshot's own sides
         return hr;
@@ -233,12 +273,12 @@ static HRESULT STDMETHODCALLTYPE h_GetDC(IDirectDrawSurface7 *s, HDC *out) {
         int vw = gfx_view_w(), mode = cx_now(), off = 0;
         if (vw != 640 && mode != CX_WORLD && mode != CX_HUD) off = (vw - 640) / 2;   // GDI text: menus / message boxes (centred)
         g_bb_dc = *out;
-        if (off) SetViewportOrgEx(*out, off, 0, NULL);
+        if (off) { SetViewportOrgEx(*out, off, 0, NULL); IntersectClipRect(*out, 0, 0, 640, 480); }   // + the 4:3 column
     }
     return hr;
 }
 static HRESULT STDMETHODCALLTYPE h_ReleaseDC(IDirectDrawSurface7 *s, HDC dc) {
-    if (s == g_bb && dc && dc == g_bb_dc) { SetViewportOrgEx(dc, 0, 0, NULL); g_bb_dc = NULL; }
+    if (s == g_bb && dc && dc == g_bb_dc) { SetViewportOrgEx(dc, 0, 0, NULL); SelectClipRgn(dc, NULL); g_bb_dc = NULL; }
     return o_ReleaseDC(s, dc);
 }
 
@@ -246,13 +286,13 @@ static HRESULT STDMETHODCALLTYPE h_ReleaseDC(IDirectDrawSurface7 *s, HDC dc) {
 typedef BOOL (WINAPI *TextOutA_t)(HDC, int, int, LPCSTR, int);
 typedef BOOL (WINAPI *ExtTextOutA_t)(HDC, int, int, UINT, const RECT *, LPCSTR, UINT, const INT *);
 static TextOutA_t o_TextOutA; static ExtTextOutA_t o_ExtTextOutA;
-static int text_dx(HDC dc, int x, int n) {
+static int text_dx(HDC dc, int x, int y, int n) {
     if (!dc || dc != g_bb_dc || gfx_view_w() == 640 || !on_engine() || cx_now() != CX_HUD) return 0;
-    return hud_off(x, x + 7 * (n > 0 ? n : 1));
+    return hud_off_y(x, x + 7 * (n > 0 ? n : 1), y);
 }
-static BOOL WINAPI h_TextOutA(HDC dc, int x, int y, LPCSTR s, int n) { return o_TextOutA(dc, x + text_dx(dc, x, n), y, s, n); }
+static BOOL WINAPI h_TextOutA(HDC dc, int x, int y, LPCSTR s, int n) { return o_TextOutA(dc, x + text_dx(dc, x, y, n), y, s, n); }
 static BOOL WINAPI h_ExtTextOutA(HDC dc, int x, int y, UINT o, const RECT *r, LPCSTR s, UINT n, const INT *dx) {
-    int d = text_dx(dc, x, (int)n);
+    int d = text_dx(dc, x, y, (int)n);
     if (d && r) { RECT q = *r; q.left += d; q.right += d; return o_ExtTextOutA(dc, x + d, y, o, &q, s, n, dx); }
     return o_ExtTextOutA(dc, x + d, y, o, r, s, n, dx);
 }
@@ -308,6 +348,145 @@ static int32_t *view_ptr(void) {
     char *w = *(char **)gw;
     return w ? *(int32_t **)(w + 0x104c) : NULL;
 }
+
+// ══ high refresh: state interpolation ══
+// The room loop ticks the world ~62.5 times a second (a 16 ms GetTickCount budget) and renders + flips in between as
+// often as it can (vsync'd by our presenter: the monitor's rate).  Between ticks those renders are copies.  With
+// fps != 60 every world render is drawn one tick behind, between the previous tick's state and the current one:
+// right before the world passes (the parallax call) the camera and every live entity's body positions are set to the
+// blend at alpha, the frame renders by retail's own code, and the true values are written back when it returns.
+// Animation frames, HUD values, everything else = the current tick's (so cycles stay the game's own); an entity that
+// appeared, vanished, was moved after the tick, or jumped (> 128 px) is drawn where it is.
+// Entities: the world's six bands (SE: +0x1060 x64, +0x1160 x32 chars, +0x11e0 x128 actors, +0x13e0 x2048
+// particles, +0x33e0 x96, +0x3560 x128 — the frame render's own loops), alive = +0x1d0, bodies at +0x40 (count u16
+// +0x44, 0x294 bytes each, x / y at +4 / +8, centi-px).  Camera = view +0x60 / +0x5c.
+static volatile int g_fps = 0;          // 0 = 60 (stock: no interpolation), -1 = auto (the display's rate), N = cap
+#define IBODY 8
+static const struct { uint16_t off, n; } IBANDS[] = { {0x1060, 64}, {0x1160, 32}, {0x11e0, 128}, {0x13e0, 2048}, {0x33e0, 96}, {0x3560, 128} };
+#define INSLOT (64 + 32 + 128 + 2048 + 96 + 128)
+typedef struct { char *e; uint8_t nb; int32_t x[IBODY], y[IBODY]; } isamp_t;
+static isamp_t g_is[2][INSLOT];
+static int32_t g_icam[2][2];
+static int g_icur = -1;                  // which g_is holds the latest tick (-1 = none yet)
+static uint32_t g_iticks;                // ticks sampled
+static double g_qpf_ms, g_tau, g_T = 16.0, g_last_tick;   // tick clock (ms): phase-locked nominal tick time + period
+static double g_rate_t0; static uint32_t g_rate_n;
+static double g_pres_last, g_R = 0;      // presents: last return time + the refresh interval
+static volatile LONG g_i_frames, g_i_lerped, g_i_snapped;
+static double g_i_alpha;
+static struct { int32_t *p; int32_t v; } g_undo[INSLOT * 2 * 2 + 4];
+static int g_nundo;
+int ddp_vsync_on(void);
+
+static double now_ms(void) {
+    LARGE_INTEGER q, f;
+    if (!g_qpf_ms) { QueryPerformanceFrequency(&f); g_qpf_ms = (double)f.QuadPart / 1000.0; }
+    QueryPerformanceCounter(&q);
+    return (double)q.QuadPart / g_qpf_ms;
+}
+static char *world_ptr(void) { uintptr_t gw = sym_va("g_world"); return gw ? *(char **)gw : NULL; }
+
+static void interp_sample(void) {          // end of a tick (the camera follow): positions + the tick clock
+    char *w = world_ptr();
+    int32_t *v = view_ptr();
+    if (!w || !v) return;
+    int n = g_icur < 0 ? 0 : 1 - g_icur, k = 0;
+    for (unsigned b = 0; b < sizeof IBANDS / sizeof IBANDS[0]; b++)
+        for (int i = 0; i < IBANDS[b].n; i++, k++) {
+            isamp_t *s = &g_is[n][k];
+            char *e = *(char **)(w + IBANDS[b].off + 4 * i);
+            s->e = NULL;
+            if (!e || !*(int32_t *)(e + 0x1d0)) continue;
+            char *body = *(char **)(e + 0x40);
+            int nb = *(uint16_t *)(e + 0x44);
+            if (!body || nb <= 0) continue;
+            if (nb > IBODY) nb = IBODY;
+            s->e = e; s->nb = (uint8_t)nb;
+            for (int j = 0; j < nb; j++) { s->x[j] = *(int32_t *)(body + j * 0x294 + 4); s->y[j] = *(int32_t *)(body + j * 0x294 + 8); }
+        }
+    g_icam[n][0] = v[0x60 / 4]; g_icam[n][1] = v[0x5c / 4];
+    g_icur = n; g_iticks++;
+    double t = now_ms();
+    if (!g_rate_t0) { g_rate_t0 = t; g_rate_n = 0; }
+    else if (++g_rate_n >= 60 && t - g_rate_t0 > 500) {   // the long-run tick period (bursts of back-to-back ticks average out)
+        double T = (t - g_rate_t0) / g_rate_n;
+        if (T > 10 && T < 40) g_T = g_T * 0.5 + T * 0.5;
+        g_rate_t0 = t; g_rate_n = 0;
+    }
+    if (!g_tau || t - g_tau > 4 * g_T || t < g_tau - 2 * g_T) g_tau = t;
+    else { g_tau += g_T; g_tau += (t - g_tau) * 0.1; }       // phase-locked: a tick's own jitter moves it 10 %
+    g_last_tick = t;
+}
+static void interp_trace(double t, double shown, double a);
+static void interp_undo(int32_t *p) { if (g_nundo < (int)(sizeof g_undo / sizeof g_undo[0])) { g_undo[g_nundo].p = p; g_undo[g_nundo].v = *p; g_nundo++; } }
+static inline int32_t lerp_i(int32_t a, int32_t b, double t) { return a + (int32_t)((double)(b - a) * t + (b >= a ? 0.5 : -0.5)); }
+static void interp_apply(void) {          // before the world passes
+    g_nundo = 0;
+    if (!g_fps || g_icur < 0 || g_iticks < 2 || !g_presenting) return;
+    double now = now_ms();
+    if (now - g_last_tick > 3 * g_T) return;                  // the world isn't ticking (menus, a pause): as it is
+    double shown = (ddp_vsync_on() && g_R > 0 && now - g_pres_last < 2 * g_R) ? g_pres_last + g_R : now;   // the next vblank
+    double a = (shown - g_tau) / g_T;
+    if (a < 0) a = 0;
+    if (a >= 1) return;
+    g_i_alpha = a;
+    InterlockedIncrement(&g_i_frames);
+    char *w = world_ptr();
+    int32_t *v = view_ptr();
+    if (!w || !v) return;
+    int c = g_icur, p = 1 - g_icur, k = 0;
+    for (unsigned b = 0; b < sizeof IBANDS / sizeof IBANDS[0]; b++)
+        for (int i = 0; i < IBANDS[b].n; i++, k++) {
+            isamp_t *sc = &g_is[c][k], *sp = &g_is[p][k];
+            if (!sc->e || sc->e != sp->e || sc->nb != sp->nb) continue;
+            char *e = sc->e;
+            if (*(char **)(w + IBANDS[b].off + 4 * i) != e || !*(int32_t *)(e + 0x1d0)) continue;
+            char *body = *(char **)(e + 0x40);
+            if (!body || *(uint16_t *)(e + 0x44) < sc->nb) continue;
+            int ok = 1;
+            for (int j = 0; j < sc->nb && ok; j++) {
+                int32_t *bx = (int32_t *)(body + j * 0x294 + 4), *by = bx + 1;
+                if (*bx != sc->x[j] || *by != sc->y[j]) ok = 0;                       // moved after the tick
+                else if (abs(sc->x[j] - sp->x[j]) > 12800 || abs(sc->y[j] - sp->y[j]) > 12800) ok = 0;   // a jump
+            }
+            if (!ok) { InterlockedIncrement(&g_i_snapped); continue; }
+            for (int j = 0; j < sc->nb; j++) {
+                int32_t *bx = (int32_t *)(body + j * 0x294 + 4), *by = bx + 1;
+                if (sc->x[j] == sp->x[j] && sc->y[j] == sp->y[j]) continue;
+                interp_undo(bx); interp_undo(by);
+                *bx = lerp_i(sp->x[j], sc->x[j], a); *by = lerp_i(sp->y[j], sc->y[j], a);
+                InterlockedIncrement(&g_i_lerped);
+            }
+        }
+    int32_t *cx = &v[0x60 / 4], *cy = &v[0x5c / 4];
+    if (*cx == g_icam[c][0] && *cy == g_icam[c][1] && abs(g_icam[c][0] - g_icam[p][0]) <= 25600 && abs(g_icam[c][1] - g_icam[p][1]) <= 25600) {
+        interp_undo(cx); interp_undo(cy);
+        *cx = lerp_i(g_icam[p][0], g_icam[c][0], a); *cy = lerp_i(g_icam[p][1], g_icam[c][1], a);
+    }
+    interp_trace(now, shown, a);
+}
+// debug trace: per world render, (time, shown time, alpha, camera x, leader x) as drawn
+static struct { double t, shown, a; int32_t cam, lead; } g_itr[256];
+static unsigned g_itr_n;
+static void interp_trace(double t, double shown, double a) {
+    int32_t *v = view_ptr();
+    char *w = world_ptr();
+    int32_t lead = 0;
+    if (w) {   // the controlled member: room (+0x3788 SE) -> leader pslot (+0x200c) -> char (+0xa14 SE) -> body x
+        char *room = *(char **)(w + 0x3788);
+        char *ps = room ? *(char **)(room + 0x200c) : NULL;
+        char *ch = ps ? *(char **)(ps + 0xa14) : NULL;
+        char *body = ch ? *(char **)(ch + 0x40) : NULL;
+        if (body) lead = *(int32_t *)(body + 4);
+    }
+    unsigned i = g_itr_n++ & 255;
+    g_itr[i].t = t; g_itr[i].shown = shown; g_itr[i].a = a; g_itr[i].cam = v ? v[0x60 / 4] : 0; g_itr[i].lead = lead;
+}
+static void interp_restore(void) {
+    while (g_nundo > 0) { g_nundo--; *g_undo[g_nundo].p = g_undo[g_nundo].v; }
+}
+int gfx_fps(void) { return g_fps; }
+void gfx_set_fps(int f) { g_fps = f; }
 static int g_vp_set;     // the width we last wrote (so a retail write of something else is left alone)
 static void view_fix(int32_t *v) {
     if (!v) return;
@@ -328,7 +507,10 @@ static follow_t o_follow;
 static int __fastcall d_follow(void *v, void *edx) {
     if (g_cap && on_engine()) view_fix((int32_t *)v);
     int r = o_follow(v, edx);
-    if (g_cap && on_engine()) view_fix((int32_t *)v);
+    if (on_engine()) {
+        if (g_cap) view_fix((int32_t *)v);
+        if (g_fps && (int32_t *)v == view_ptr()) interp_sample();
+    }
     return r;
 }
 typedef void *(__fastcall *snap_t)(void *, void *, void *);
@@ -345,18 +527,19 @@ static uintptr_t g_frame_va, g_frame_end, g_par_va, g_par_end, g_sky_ret;
 typedef int (__fastcall *frame_t)(void *, void *, int, int, int);
 static frame_t o_frame;
 static int __fastcall d_frame(void *t, void *edx, int a2, int a3, int a4) {
-    if (!g_cap || !on_engine()) return o_frame(t, edx, a2, a3, a4);
-    view_fix(view_ptr());
-    refresh_bb();
+    if (!on_engine()) return o_frame(t, edx, a2, a3, a4);
+    if (g_cap) { view_fix(view_ptr()); refresh_bb(); }
     cx_push(CX_CENTER);
     int r = o_frame(t, edx, a2, a3, a4);
     cx_pop();
+    interp_restore();
     return r;
 }
 typedef int (__fastcall *par_t)(void *, void *, int, void *);
 static par_t o_par;
 static int __fastcall d_par(void *t, void *edx, int dst, void *view) {
-    if (!g_cap || !on_engine()) return o_par(t, edx, dst, view);
+    if (!on_engine()) return o_par(t, edx, dst, view);
+    if (g_fps && g_nundo == 0) interp_apply();
     cx_push(CX_WORLD);
     int r = o_par(t, edx, dst, view);
     cx_pop();
@@ -407,6 +590,21 @@ static void __fastcall d_snapr(void *t, void *edx, int dst) {
     v[0x60 / 4] = cur; v[0x64 / 4] = vp;
 }
 
+// the cutscene message box's placement (stdcall: …, the speaker entity a6): it projects the speaker through the
+// view's cur_x and clamps to [32, 608 - w] of the 640 screen; the box is then drawn as UI (centred, + cx).  Placed
+// with the camera shifted by cx, the box sits over the speaker in the wide picture (kept inside the 4:3 column).
+typedef int (__stdcall *boxp_t)(int, int, int, int, int, void *, int, int);
+static boxp_t o_boxp;
+static int __stdcall d_boxp(int a1, int a2, int a3, int a4, int a5, void *who, int a7, int a8) {
+    int32_t *v = (who && g_cap && on_engine() && gfx_view_w() > 640) ? view_ptr() : NULL;
+    if (!v) return o_boxp(a1, a2, a3, a4, a5, who, a7, a8);
+    int d = (gfx_view_w() - 640) / 2 * 100;
+    v[0x60 / 4] += d;
+    int r = o_boxp(a1, a2, a3, a4, a5, who, a7, a8);
+    v[0x60 / 4] -= d;
+    return r;
+}
+
 // blt_onto (thiscall src, dst obj, x, y): classify by call site — the frame render's own (letterbox strips) stretch,
 // the sky's 8 strips stretch; a full 640-wide picture is never stretched
 typedef int (__fastcall *onto_t)(void *, void *, void *, int, int);
@@ -441,7 +639,13 @@ static int __fastcall d_alpha(void *t, void *edx, void *dst, int src, int x1, in
                 o_alpha(t, edx, dst, src, x1 + cx - 640, y1, w, h, a8, a9, a10, hdc);
                 o_alpha(t, edx, dst, src, x1 + cx + 640, y1, w, h, a8, a9, a10, hdc);
                 x1 += cx;
-            } else x1 += mode == CX_HUD ? hud_off(x1, x1 + w) : cx;
+            } else if (mode == CX_HUD) x1 += hud_off_y(x1, x1 + w, y1);
+            else {                                         // centred UI: clipped to the 4:3 column
+                x1 += cx;
+                if (x1 + w <= cx || x1 >= cx + 640) return 1;
+                if (x1 < cx) { a8 += cx - x1; w -= cx - x1; x1 = cx; }
+                if (x1 + w > cx + 640) w = cx + 640 - x1;
+            }
         }
     }
     return o_alpha(t, edx, dst, src, x1, y1, w, h, a8, a9, a10, hdc);
@@ -519,6 +723,7 @@ static void gfx_late(void) {
           && hook("gfx_bars_top", (void *)d_bars, (void **)&o_bars, NULL, NULL)
           && hook("scene_fade_grid_render", (void *)d_fade, (void **)&o_fade, NULL, NULL)
           && hook("gfx_scene_snapshot", (void *)d_snapr, (void **)&o_snapr, NULL, NULL)
+          && hook("box_place", (void *)d_boxp, (void **)&o_boxp, NULL, NULL)
           && hook("blt_onto", (void *)d_onto, (void **)&o_onto, NULL, NULL)
           && hook("blt_alpha", (void *)d_alpha, (void **)&o_alpha, NULL, NULL)
           && hook("cam_follow", (void *)d_follow, (void **)&o_follow, NULL, NULL)
@@ -526,7 +731,7 @@ static void gfx_late(void) {
     if (!ok) { g_cap = 0; return; }
     g_frame_end = g_frame_va + fsize;
     g_par_end = g_par_va + psize;
-    patch_parallax(g_par_va, psize);
+    if (g_cap) patch_parallax(g_par_va, psize);
     ml_log("[gfx] render hooks armed (frame %08x, parallax %08x)", (unsigned)g_frame_va, (unsigned)g_par_va);
 }
 
@@ -538,10 +743,16 @@ void gfx_early_init(void) {
     gfx_set_aspect(a && *a ? a : "16:9");
     const char *hm = config_mod_get("display.hud");
     gfx_set_hud(hm && *hm ? atoi(hm) : config_get_int("hud", 100));
-    if (!config_get_bool("wide", 1)) { ml_log("[gfx] wide=0 — stock 640x480 back buffer"); return; }
-    if (g_ed != SYM_ENSE_EN && g_ed != SYM_ENSE_JP) { ml_log("[gfx] widescreen: SE editions only (this is %s)", g_ed >= 0 ? SYM_EDITIONS[g_ed].tag : "?"); return; }
-    CreateThread(NULL, 0, gfx_waiter, NULL, 0, NULL);
-    exec_defer_fn(gfx_late);
+    {   // frame rate: oss_mods.cfg display.fps (the display mod) over oss_loader.cfg fps
+        const char *f = config_mod_get("display.fps");
+        if (!f || !*f) f = config_get_str("fps", "60");
+        g_fps = !strcmp(f, "auto") ? -1 : (atoi(f) > 60 ? atoi(f) : 0);
+    }
+    if (g_ed != SYM_ENSE_EN && g_ed != SYM_ENSE_JP) { ml_log("[gfx] widescreen / high refresh: SE editions only (this is %s)", g_ed >= 0 ? SYM_EDITIONS[g_ed].tag : "?"); return; }
+    g_want_wide = config_get_bool("wide", 1);
+    if (g_want_wide) CreateThread(NULL, 0, gfx_waiter, NULL, 0, NULL);
+    else ml_log("[gfx] wide=0 — stock 640x480 back buffer");
+    exec_defer_fn(gfx_late);   // the render hooks (wide + high refresh)
 }
 
 // ── mod.gfx (the presenter half lives in ddraw_present.cpp) ──
@@ -565,7 +776,33 @@ static int l_info(lua_State *L) {
     lua_pushinteger(L, g_stats_save); lua_setfield(L, -2, "side_saves");
     lua_pushinteger(L, g_stats_restore); lua_setfield(L, -2, "side_restores");
     lua_setfield(L, -2, "stats");
+    { char b[16]; if (g_fps == 0) strcpy(b, "60"); else if (g_fps < 0) strcpy(b, "auto"); else _snprintf(b, sizeof b, "%d", g_fps);
+      lua_pushstring(L, b); lua_setfield(L, -2, "fps"); }
+    lua_newtable(L);
+    lua_pushnumber(L, g_i_alpha); lua_setfield(L, -2, "alpha");
+    lua_pushnumber(L, g_T); lua_setfield(L, -2, "tick_ms");
+    lua_pushnumber(L, g_R); lua_setfield(L, -2, "refresh_ms");
+    lua_pushinteger(L, g_iticks); lua_setfield(L, -2, "ticks");
+    lua_pushinteger(L, g_i_frames); lua_setfield(L, -2, "frames");
+    lua_pushinteger(L, g_i_lerped); lua_setfield(L, -2, "lerped");
+    lua_pushinteger(L, g_i_snapped); lua_setfield(L, -2, "snapped");
+    lua_setfield(L, -2, "interp");
     ddp_lua_info(L);
+    return 1;
+}
+static int l_trace(lua_State *L) {   // mod.gfx.trace() -> the last 256 world renders {t, shown, a, cam, lead}
+    lua_newtable(L);
+    unsigned n = g_itr_n < 256 ? g_itr_n : 256;
+    for (unsigned k = 0; k < n; k++) {
+        unsigned i = (g_itr_n - n + k) & 255;
+        lua_newtable(L);
+        lua_pushnumber(L, g_itr[i].t); lua_rawseti(L, -2, 1);
+        lua_pushnumber(L, g_itr[i].shown); lua_rawseti(L, -2, 2);
+        lua_pushnumber(L, g_itr[i].a); lua_rawseti(L, -2, 3);
+        lua_pushinteger(L, g_itr[i].cam); lua_rawseti(L, -2, 4);
+        lua_pushinteger(L, g_itr[i].lead); lua_rawseti(L, -2, 5);
+        lua_rawseti(L, -2, (int)k + 1);
+    }
     return 1;
 }
 static int l_apply(lua_State *L) {
@@ -574,6 +811,13 @@ static int l_apply(lua_State *L) {
     int ok = 1;
     lua_getfield(L, 1, "aspect");
     if (lua_isstring(L, -1)) { if (!gfx_set_aspect(lua_tostring(L, -1))) { ok = 0; _snprintf(msg, sizeof msg, "bad aspect"); } }
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "fps");
+    if (lua_isstring(L, -1)) {
+        const char *f = lua_tostring(L, -1);
+        if (!strcmp(f, "auto")) g_fps = -1;
+        else { int n = atoi(f); if (n == 60 || n == 0) g_fps = 0; else if (n > 60 && n <= 500) g_fps = n; else { ok = 0; _snprintf(msg, sizeof msg, "fps: 60 / auto / 61..500"); } }
+    }
     lua_pop(L, 1);
     lua_getfield(L, 1, "hud");
     if (lua_isnumber(L, -1)) gfx_set_hud((int)lua_tointeger(L, -1));
@@ -588,4 +832,5 @@ void gfx_push_lua(struct lua_State *L) {
     lua_pushcfunction(L, l_info); lua_setfield(L, -2, "info");
     lua_pushcfunction(L, l_apply); lua_setfield(L, -2, "apply");
     lua_pushcfunction(L, ddp_lua_monitor); lua_setfield(L, -2, "monitor");
+    lua_pushcfunction(L, l_trace); lua_setfield(L, -2, "trace");
 }

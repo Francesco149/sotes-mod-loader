@@ -667,6 +667,7 @@ extern "C" int ddp_shot_bmp(void *screen_ctx, const char *path) {
 }
 
 // ════════════════════════════ mod.gfx — the presenter's half (engine thread) ════════════════════════════
+extern "C" int ddp_vsync_on(void) { return g_vsync && g_tk_mode && g_e_ready; }
 static const char *mode_name(int m) { return m == 1 ? "borderless" : m == 2 ? "windowed" : "off"; }
 static const char *filter_name(void) { return g_smooth ? "smooth" : g_integer ? "pixel" : "sharp"; }
 static void monitor_of(int *w, int *h, int *hz) {
