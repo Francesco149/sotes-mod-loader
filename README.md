@@ -19,6 +19,13 @@ shop-keeping side game, with screenshots and notes on how each piece is injected
 
 ## Status — P0–P5 done (rolling checkpoint: [`docs/HANDOFF.md`](docs/HANDOFF.md))
 
+**Graphics layer (API 1.14):** widescreen drawn by the game itself (16:10 / 16:9 / 21:9 / the screen's shape: the
+world wider, HUD at the edges, menus / boxes / title centred, fades and cutscene bars full width), high refresh
+(each frame drawn between the last two game ticks: smooth at 120–240 Hz, game speed and animation timing unchanged),
+windowed / borderless, window size, pixel-perfect / sharp / smooth scaling, VSync — `mod.gfx`, and pages inside the
+game's own Options (`mod.ui.native`); the player-facing pages are the `display` and `wardrobe` mods in
+[sotes-mods](https://github.com/Francesco149/sotes-mods).  Special Edition (EN / JP).
+
 Proxy `version.dll` + LuaJIT host (P0) · guarded `mod.mem` + togglable `mod.game.*`
 bindings (P1) · main-thread executor (WndProc bootstrap → safepoint hook → `mod.main`/
 `on_frame`, P2) · the chained hook registry — **Tier-1 observers + Tier-2 typed** hooks
