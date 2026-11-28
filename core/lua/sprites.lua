@@ -35,7 +35,8 @@
 --   sprites.bmp(bytes) -> img              an 8-bit indexed, uncompressed BMP (index 0 = transparent)
 --   sprites.image(w, h[, pal]) -> img      a blank image (all index 0)
 --   img:get(x, y) / img:set(x, y, i) / img:blit(src, sx, sy, w, h, dx, dy[, map]) / img:fill(x, y, w, h, i)
---   sprites.bank(i) -> {index, res, module, cell_w, cell_h, mirror, frames} | nil
+--   sprites.bank(i) -> {index, res, module, cell_w, cell_h, mirror, frames, slot} | nil
+--   sprites.reload(i)                     free bank i's decoded frames: the next draw re-decodes its (overlaid) sheet
 --   sprites.sheet(i) -> img, blob          bank i's sheet (the user's own data, read from the game's module)
 --   sprites.new_bank{like = i, image = img | sheet = blob[, cell_w=, cell_h=, mirror=, retail=]} -> index
 --                                          (at most as many cells as `like` has frames: its trim records are reused;
@@ -329,7 +330,24 @@ function sprites.bank(i)
   local e = mem.read_u32(s)
   return { index = i, res = mem.read_u16(s + 0x40), module = mem.read_u32(s + 0x3c), cell_w = mem.read_u32(s + 0x20),
            cell_h = mem.read_u32(s + 0x24), mirror = d ~= 0 and mem.read_u16(d) or 0,
-           frames = mem.read_u16(s + 0x38), decoded = e ~= 0 and mem.read_u32(e) ~= 0, ours = st.mine[i] ~= nil }
+           frames = mem.read_u16(s + 0x38), decoded = e ~= 0 and mem.read_u32(e) ~= 0, ours = st.mine[i] ~= nil,
+           slot = s }
+end
+
+-- sprites.reload(i) -> true | nil, err   [api 1.14] free bank i's decoded frames (retail's slot_frames_free_all, the
+-- time-of-day path): the next draw decodes the sheet again — from the resource overlay if a mod replaced its DATA
+-- (a recoloured palette shows from the next frame).  Engine thread, between frames (mod.main / on_frame / a hook).
+local reload_fn
+function sprites.reload(i)
+  local b = sprites.bank(i)
+  if not b then return nil, 'no such bank' end
+  if not reload_fn then
+    local va = sym.va('slot_frames_free_all')
+    if not va then return nil, 'slot_frames_free_all unavailable' end
+    reload_fn = ffi.cast('void (__thiscall *)(void *)', va)
+  end
+  reload_fn(ffi.cast('void *', b.slot))
+  return true
 end
 
 function sprites.sheet(i)

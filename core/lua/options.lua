@@ -26,7 +26,8 @@
 --
 -- API:
 --   ui.native.page{ id=, entry=, entry_help=, title=, rows = { row, ... }, on_save=fn, on_cancel=fn } -> page | nil, err
---     row = { label=, labels = {...} (value texts, ≤ 13), default = 1 (1-based), get = fn() -> index,
+--     row = { label=, labels = {...} (value texts, ≤ 13), default = 1 (1-based; or fn, read when the page opens),
+--             get = fn() -> index,
 --             set = fn(index), help = str | fn(index), enabled = fn() -> bool, live = bool (set on every pick) }
 --     non-live rows are set on Save and Exit (only when changed); live rows on each pick (a preview) and set back to
 --     their value at opening when the page is left without saving, then on_cancel.  Back (Esc / C) on a page saves,
@@ -129,7 +130,9 @@ local function page_open(p)
   for _, r in ipairs(p.rows) do
     local v = row_value(p, r)
     r.orig = v
-    rset(r.id, 4, (r.default or 1) - 1); rset(r.id, 8, v); rset(r.id, 12, v)
+    local d = r.default
+    if type(d) == 'function' then local ok, x = pcall(d); d = ok and tonumber(x) or 1 end
+    rset(r.id, 4, (d or 1) - 1); rset(r.id, 8, v); rset(r.id, 12, v)
   end
 end
 local function resync_live(p)
