@@ -182,19 +182,27 @@ static void title_fill(Frame &f) {
     }
 }
 
-// the loader badge on title screens: "<name> <version> · N mods · F10: mod panels" at the view's top right, text
-// rendered once by GDI into a DIB (white on black = coverage) and blended into the presented copy with a shadow
-static uint8_t *g_badge; static int g_badge_w, g_badge_h, g_badge_mods = -1;
-static void badge_build(int mods) {
-    char text[160];
-    _snprintf(text, sizeof text, "%s %s  \xB7  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
-    text[sizeof text - 1] = 0;
+// the loader badge on title screens.  At a wide view it sits in the right side bar, three short lines at the bottom
+// ("Mod Loader" / "0.1.0 · N mods" / "F10: panels") — clear of every window the title opens (the save list's
+// page counter is at the picture's top right); at 4:3 one line at the top right.  Text rendered once by GDI into a DIB
+// (white on black = coverage) and blended into the presented copy with a shadow.
+static uint8_t *g_badge; static int g_badge_w, g_badge_h, g_badge_mods = -1, g_badge_stack = -1;
+static void badge_build(int mods, int stack) {
+    char l[3][96];
+    _snprintf(l[0], 96, "Mod Loader");
+    _snprintf(l[1], 96, "%s  \xB7  %d mod%s", OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    _snprintf(l[2], 96, "F10: panels");
+    char one[300];
+    _snprintf(one, sizeof one, "%s %s  \xB7  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    const char *lines[3]; int n;
+    if (stack) { lines[0] = l[0]; lines[1] = l[1]; lines[2] = l[2]; n = 3; } else { lines[0] = one; n = 1; }
     HDC dc = CreateCompatibleDC(NULL);
     HFONT font = CreateFontA(-12, 0, 0, 0, FW_SEMIBOLD, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
                              NONANTIALIASED_QUALITY, DEFAULT_PITCH, "Tahoma");
     HGDIOBJ of = SelectObject(dc, font);
-    SIZE sz; GetTextExtentPoint32A(dc, text, (int)strlen(text), &sz);
-    int w = sz.cx + 2, hh = sz.cy + 2;
+    int w = 0, lh = 0, lw[3];
+    for (int i = 0; i < n; i++) { SIZE sz; GetTextExtentPoint32A(dc, lines[i], (int)strlen(lines[i]), &sz); lw[i] = sz.cx; if (sz.cx > w) w = sz.cx; lh = sz.cy; }
+    w += 2; int hh = lh * n + 2;
     BITMAPINFO bi; memset(&bi, 0, sizeof bi);
     bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = w; bi.bmiHeader.biHeight = -hh;
     bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
@@ -204,7 +212,7 @@ static void badge_build(int mods) {
         HGDIOBJ ob = SelectObject(dc, bm);
         memset(bits, 0, (size_t)w * hh * 4);
         SetBkMode(dc, TRANSPARENT); SetTextColor(dc, RGB(255, 255, 255));
-        TextOutA(dc, 0, 0, text, (int)strlen(text));
+        for (int i = 0; i < n; i++) TextOutA(dc, w - 2 - lw[i], i * lh, lines[i], (int)strlen(lines[i]));   // right-aligned
         GdiFlush();
         free(g_badge);
         g_badge = (uint8_t *)malloc((size_t)w * hh);
@@ -212,14 +220,16 @@ static void badge_build(int mods) {
         SelectObject(dc, ob); DeleteObject(bm);
     }
     SelectObject(dc, of); DeleteObject(font); DeleteDC(dc);
-    g_badge_mods = mods;
+    g_badge_mods = mods; g_badge_stack = stack;
 }
 static void badge_draw(Frame &f) {
     if (f.bpp != 24 && f.bpp != 32) return;
-    int mods = lh_mods_ok();
-    if (!g_badge || mods != g_badge_mods) badge_build(mods);
+    int mods = lh_mods_ok(), cx = (f.w - 640) / 2;
+    int stack = cx >= 100;                                // the side bar is wide enough for the short lines
+    if (!g_badge || mods != g_badge_mods || stack != g_badge_stack) badge_build(mods, stack);
     if (!g_badge) return;
-    int bypp = f.bpp / 8, x0 = f.w - g_badge_w - 6, y0 = 4;      // top right: clear sky on the title (the bottom has its menu + copyright)
+    int bypp = f.bpp / 8, x0 = f.w - g_badge_w - 6, y0 = stack ? f.h - g_badge_h - 6 : 4;
+    if (stack && x0 < cx + 640 + 2) x0 = cx + 640 + 2;    // never onto the picture
     if (x0 < 0 || y0 < 0) return;
     size_t pitch = (size_t)f.w * bypp;
     for (int pass = 0; pass < 2; pass++) {              // 0: the shadow (+1, +1), 1: the text

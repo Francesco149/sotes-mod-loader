@@ -518,7 +518,15 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
   - ImGui overlay starts hidden (`ui_show=1`); `mod.ui.native` pages take 8 rows (the 8th lifts window + list 6 px);
     `status().ready` = page window open progress (+0x54 ≥ 1000 or +0x58; window draw SE 0x5e5e00).  Wardrobe 0.2.0:
     Preset row (8 whole-outfit looks, "Custom" when mixed), preview waits for `ready`.  `sml up --modcfg mod.key=v`.
-  - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): the four RE facts above (palette cache + grade
+  - **"This data cannot be loaded." (owner's slot 14 = savedata13):** the save list runs `save_plausible` (SE 0x57f0b0 /
+    JP 0x57d3e0, symgen_manual) on every Continue: it rebuilds the party from the save and, while story flag 100100101
+    <= 500, refuses gear bonuses (slot +0xaa4..+0xab0) > 10, HP / MP (+ bonus) > 200, base stats > 50, members other
+    than Arche / Sana (+ code 100000104), +0xb0c + 0xb14 + 0xb18 > 4.  recettear's Longsword (Bronze Sword clone,
+    attack 14) in the prologue kit tripped it (attack 10 loads, 11 refused — wine, the owner's file).  Without the mod
+    the unknown ids are dropped and it passes.  Fix (items.lua): for the length of the check each defined item carries
+    its retail root's six stats.  Also: a save in a mod's room (testroom 210142) loaded without that mod drops to the
+    title silently.  Title badge: 3 short lines in the right side bar at wide views (the save list's 1/10 is top right).
+  - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): save_plausible's rules, and the four RE facts above (palette cache + grade
     rebuild, parallax_strip factors, map tile column count, window open progress +0x54).
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still

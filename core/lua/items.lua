@@ -113,6 +113,42 @@ local function put_str(p, s, cap)
 end
 local STAT = { attack = 0x80, defense = 0x84, spirit = 0x88, resist = 0x8c, max_hp = 0x90, max_mp = 0x94 }
 
+-- ── the save list's plausibility check (save_plausible, SE 0x57f0b0) ─────────────────────────────────────────────
+-- Every Continue rebuilds the party from the save and, early in the story (progress flag 100100101 <= 500), refuses a
+-- gear bonus over 10 in attack / defense / spirit / resist ("This data cannot be loaded.").  A defined item is judged
+-- as the retail item it was made from: for the length of the check its six stats are that item's, then ours again.
+-- (USER 2026-11-28: recettear's Longsword, attack 14 on a Bronze Sword, made a prologue save unloadable.)
+local plausible_armed
+local function arm_plausible()
+  if plausible_armed then return end
+  local ed = edition_fn and edition_fn() or nil
+  local f = sym.va('save_plausible')
+  if not (f and hook and hook.typed) or (ed ~= 'ense-en' and ed ~= 'ense-jp') then return end
+  plausible_armed = true
+  local saved
+  hook.typed(f, 'int __thiscall(void *, int, int)', {
+    pre = function()
+      saved = {}
+      for id, d in pairs(defs) do
+        local src = find(d.like)
+        if src and src ~= d.ptr then
+          local keep = {}
+          for k, off in pairs(STAT) do keep[k] = mem.read_i32(d.ptr + off); mem.write_i32(d.ptr + off, mem.read_i32(src + off)) end
+          saved[id] = keep
+        end
+      end
+    end,
+    post = function()
+      for id, keep in pairs(saved or {}) do
+        local d = defs[id]
+        for k, off in pairs(STAT) do mem.write_i32(d.ptr + off, keep[k]) end
+      end
+      saved = nil
+    end,
+  })
+  log('[items] save check: defined items judged as the item they were made from (save_plausible 0x' .. ('%x'):format(f) .. ')')
+end
+
 function items.define(d)
   assert(type(d) == 'table' and type(d.id) == 'number' and type(d.like) == 'number', 'items.define{id=, like=, ...}')
   local id = d.id
@@ -154,7 +190,8 @@ function items.define(d)
     mem.write_i32(p + off, v)
   end
   T.rows = T.rows + 1
-  defs[id] = { ptr = p, row = T.rows - 1 }
+  defs[id] = { ptr = p, row = T.rows - 1, like = defs[d.like] and defs[d.like].like or d.like }   -- like: the retail root
+  arm_plausible()
   order[#order + 1] = id
   return id
 end

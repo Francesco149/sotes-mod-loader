@@ -469,7 +469,8 @@ mod.game.items.define{id=, like=[, name=, desc=, price=, icon=, attack=, defense
                       max_mp=, use = {effect=, a=, b=, c=}, set = {[offset] = int32}]} -> id | nil, why
     id     the number saves store: never a retail id, never 910000..910511 (SE's generated gear), stable across
            versions of the mod.  A save holding it loaded WITHOUT the mod: the game drops those records (no crash).
-    like   a retail (or defined) id: the row copied
+    like   a retail (or defined) id: the row copied.  The save list's plausibility check (early story: gear bonuses
+           <= 10, else "This data cannot be loaded.") judges a defined item as its retail `like` root.
     icon   a cell number, or a 32 x 32 image (mod.image RGBA, or an indexed sprites image) — see items.icon
     use    a consumable's effect (+0x58) and numbers (+0x68 a / +0x6c b / +0x70 c).  SE: 8 = HP a + b*rand,
            17 = MP, 18 = a permanent stat (a: 1 attack 2 defense 3 spirit 4 resist 5 max HP 6 max MP; b + c*rand)

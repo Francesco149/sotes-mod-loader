@@ -1003,6 +1003,7 @@ const sym_row SYM_ROWS[] = {
     { "rp_5bd680", SYM_FUNC, { 0x005bd680u, 0x005e9700u, 0x005e72b0u }, { 0xc975b4edu, 0xc975b4edu, 0xc975b4edu }, { 1072, 1072, 1072 }, { 3, 2, 2 } },
     { "sana_skills", SYM_FUNC, { 0x0045e830u, 0x00459510u, 0x00459430u }, { 0xc624d723u, 0x46f61743u, 0x46f61743u }, { 9388, 5808, 5808 }, { 3, 1, 1 } },
     { "save_list", SYM_FUNC, { 0x0056a670u, 0x00585d80u, 0x00584100u }, { 0xbc86e1efu, 0x63b19554u, 0x9f08fec5u }, { 1011, 1226, 1226 }, { 3, 3, 3 } },
+    { "save_plausible", SYM_FUNC, { 0x0055ff80u, 0x0057f0b0u, 0x0057d3e0u }, { 0x95fd9bd7u, 0xdf1be205u, 0x46e30409u }, { 1449, 1593, 1593 }, { 1, 3, 3 } },
     { "sc_401d80", SYM_FUNC, { 0x00401d80u, 0x00401ed0u, 0x00401f20u }, { 0x4f2ab2aau, 0x4f2ab2aau, 0x4f2ab2aau }, { 100, 100, 100 }, { 3, 2, 2 } },
     { "sc_402030", SYM_FUNC, { 0x00402030u, 0x00402180u, 0x004021d0u }, { 0xfb23bc27u, 0xa7bb75dfu, 0xa7bb75dfu }, { 44, 44, 44 }, { 3, 2, 2 } },
     { "sc_4020a0", SYM_FUNC, { 0x004020a0u, 0x004021f0u, 0x00402240u }, { 0xedca75c2u, 0xedca75c2u, 0xedca75c2u }, { 503, 503, 503 }, { 3, 2, 2 } },

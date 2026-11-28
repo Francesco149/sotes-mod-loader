@@ -133,3 +133,8 @@ opt_choose        func ense-jp  0x587020
 gfx_map_tiles     func enold    0x490f30
 gfx_map_tiles     func ense-en  0x48bac0
 gfx_map_tiles     func ense-jp  0x48ba00
+# the save list's plausibility check (thiscall loaded-save, a2, a3 -> 1 ok): rebuilds the party from the save and, while
+# story progress (flag 100100101) <= 500, refuses gear bonuses > 10 (atk / def / spi / res), HP / MP > 200, base stats
+# > 50 -> "This data cannot be loaded."  Called on every Continue (save_list 0x585d80).  2026-11-28.
+save_plausible    func ense-en  0x57f0b0
+save_plausible    func ense-jp  0x57d3e0
