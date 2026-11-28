@@ -526,7 +526,19 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
     the unknown ids are dropped and it passes.  Fix (items.lua): for the length of the check each defined item carries
     its retail root's six stats.  Also: a save in a mod's room (testroom 210142) loaded without that mod drops to the
     title silently.  Title badge: 3 short lines in the right side bar at wide views (the save list's 1/10 is top right).
-  - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): save_plausible's rules, and the four RE facts above (palette cache + grade
+  - **High refresh, frame by frame on the owner's Windows box** (dev server + `mod.gfx.trace()` 4096 renders + ticks;
+    analysis scripts compare each frame's camera to the tick truth): (1) **ticks came in pairs** (0-4 ms, then 28-32 ms):
+    the room loop's 16 ms budget reads GetTickCount, 15.6 ms steps on Windows (1 ms on wine — why wine looked smooth).
+    While interpolating, the exe's GetTickCount import now answers from QPC (same epoch, 1 ms, monotonic) +
+    timeBeginPeriod(1) (the vsync-off cap's Sleep overslept: 107 of 240 fps) → ticks every 15-16 ms, cap holds 244.
+    (2) the tick phase locked to the AVERAGE arrival: on-time ticks looked early, alpha clamped 0 (13 % of frames) →
+    now the earliest-arrival grid (3 %).  (3) vsync: alpha aimed at the NEXT vblank → > 1 until the next tick ran →
+    held frames, the camera moved every other vblank (~72 Hz at 144) → aim at the pass's own vblank: every vblank
+    blended (6.82-7.06 ms), implied tick phase jitter 0.34 ms, error vs tick truth <= 1 px (whole-pixel floor), the
+    leader rock-steady on screen.  Sub-pixel scrolling rejected: the software renderer puts sprites on whole pixels, a
+    sub-pixel image shift would make the camera-followed leader shimmer.  Owner's settings were vsync off / 240.
+  - **Port-repo findings owed** (OpenSummoners engine-quirks / SE map): the room loop's GetTickCount pacing (16 ms
+    budget, catch-up), save_plausible's rules, and the four RE facts above (palette cache + grade
     rebuild, parallax_strip factors, map tile column count, window open progress +0x54).
 - **Next (modding PoC):** a monster with its own skills / projectiles (skill records + their clips), a portrait / voice in s:say, camera shake, Windows hand-play of the hall.
 - **Next:** more `tests/*.lua` → a fuller Windows runner (`tools/win/` is launch + Lua only: no `--saves` isolation — it uses the real install + Steam saves, backs up / restores `version.dll` by hand) (own scheduled task, never `oss-rhost-runner`).  Host tests (`make -C core tests`) still

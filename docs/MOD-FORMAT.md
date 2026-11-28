@@ -563,7 +563,8 @@ mod.gfx.info() -> {
   stats = {remapped, stretched, world, copy_out, side_saves, side_restores} }
 mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
 mod.gfx.monitor() -> {w, h, hz}
-mod.gfx.trace() -> the last 256 world renders {time ms, shown ms, alpha, camera x, leader x} (debug)
+mod.gfx.trace() -> {renders = last 4096 blended world renders {time ms, shown ms, alpha, camera x, leader x, last present ms},
+                    ticks = last 4096 ticks {time ms, camera x}} (debug: frame-by-frame scroll analysis)
 mod.gfx.blit(bank | slot, frame, x, y) -> true | nil, why   -- a sprite cel into the frame being presented (call from
                                  -- mod.on_frame); 640 x 480 UI coordinates; retail's resolver + keyed blit
 ```

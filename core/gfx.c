@@ -384,6 +384,10 @@ static volatile LONG g_i_frames, g_i_lerped, g_i_snapped;
 static double g_i_alpha;
 static struct { int32_t *p; int32_t v; } g_undo[INSLOT * 2 * 2 + 4];
 static int g_nundo;
+#define ITR 4096
+static struct { double t, shown, a, pres; int32_t cam, lead; } g_itr[ITR];
+static struct { double t; int32_t cam, lead; } g_itk[ITR];
+static unsigned g_itk_n;
 int ddp_vsync_on(void);
 
 static double now_ms(void) {
@@ -421,9 +425,14 @@ static void interp_sample(void) {          // end of a tick (the camera follow):
         if (T > 10 && T < 40) g_T = g_T * 0.5 + T * 0.5;
         g_rate_t0 = t; g_rate_n = 0;
     }
+    // the tick GRID: the room loop ticks on a fixed 16 ms schedule and catches up (each tick lands late by up to one
+    // loop pass, never early).  Lock onto the earliest arrivals: one earlier than the prediction re-anchors at once, a
+    // later one nudges the prediction 2 % (drift).  Locked to the average instead (the old 10 % pull), on-time ticks
+    // looked early and the blend clamped to 0 for a frame at every tick (a stall + catch-up: owner's box, 13 % of frames).
     if (!g_tau || t - g_tau > 4 * g_T || t < g_tau - 2 * g_T) g_tau = t;
-    else { g_tau += g_T; g_tau += (t - g_tau) * 0.1; }       // phase-locked: a tick's own jitter moves it 10 %
+    else { double pred = g_tau + g_T; g_tau = t < pred ? t : pred + (t - pred) * 0.02; }
     g_last_tick = t;
+    { unsigned i = g_itk_n++ & (ITR - 1); g_itk[i].t = t; g_itk[i].cam = v[0x60 / 4]; g_itk[i].lead = 0; }
 }
 static void interp_trace(double t, double shown, double a);
 static void interp_undo(int32_t *p) { if (g_nundo < (int)(sizeof g_undo / sizeof g_undo[0])) { g_undo[g_nundo].p = p; g_undo[g_nundo].v = *p; g_nundo++; } }
@@ -433,7 +442,11 @@ static void interp_apply(void) {          // before the world passes
     if (!g_fps || g_icur < 0 || g_iticks < 2 || !g_presenting) return;
     double now = now_ms();
     if (now - g_last_tick > 3 * g_T) return;                  // the world isn't ticking (menus, a pause): as it is
-    double shown = (ddp_vsync_on() && g_R > 0 && now - g_pres_last < 2 * g_R) ? g_pres_last + g_R : now;   // the next vblank
+    // the time this frame stands for.  vsync: the vblank the loop pass started on (the last present's return) — the
+    // ticks due by then have run, so the blend stays in [0, 1).  Aiming at the NEXT vblank (+ one refresh) pushed it
+    // past 1 whenever the next tick was not processed yet and those frames held: the camera moved every other
+    // vblank (~72 Hz at 144, owner's box 2026-11-28).  One refresh more latency, an even cadence.  No vsync: now.
+    double shown = (ddp_vsync_on() && g_R > 0 && now - g_pres_last < 2 * g_R) ? g_pres_last : now;
     double a = (shown - g_tau) / g_T;
     if (a < 0) a = 0;
     if (a >= 1) return;
@@ -486,7 +499,7 @@ static void interp_apply(void) {          // before the world passes
     interp_trace(now, shown, a);
 }
 // debug trace: per world render, (time, shown time, alpha, camera x, leader x) as drawn
-static struct { double t, shown, a; int32_t cam, lead; } g_itr[256];
+
 static unsigned g_itr_n;
 static void interp_trace(double t, double shown, double a) {
     int32_t *v = view_ptr();
@@ -499,8 +512,9 @@ static void interp_trace(double t, double shown, double a) {
         char *body = ch ? *(char **)(ch + 0x40) : NULL;
         if (body) lead = *(int32_t *)(body + 4);
     }
-    unsigned i = g_itr_n++ & 255;
+    unsigned i = g_itr_n++ & (ITR - 1);
     g_itr[i].t = t; g_itr[i].shown = shown; g_itr[i].a = a; g_itr[i].cam = v ? v[0x60 / 4] : 0; g_itr[i].lead = lead;
+    g_itr[i].pres = g_pres_last;
 }
 static void interp_restore(void) {
     while (g_nundo > 0) { g_nundo--; *g_undo[g_nundo].p = g_undo[g_nundo].v; }
@@ -767,6 +781,53 @@ static int __stdcall d_pstrip(int dst, int32_t *view, int layer, int f) {
     return r;
 }
 
+// ── the game's clock at high refresh ─────────────────────────────────────────────────────────────────────────────
+// The room loop ticks when GetTickCount has moved 16 ms.  On Windows GetTickCount advances in 15.6 ms steps, so ticks
+// came in pairs — two back to back, then a ~31 ms gap (owner's box, 2026-11-28: tick gaps 0-4 / 28-32 ms; wine's is
+// 1 ms-exact, hence smooth there) — and no interpolation can hide that: most frames fell back to alpha 0 and the
+// camera stepped 0/1/2/3/4 px.  With interpolation on (fps ≠ 60), the exe's GetTickCount import answers from the
+// performance counter instead: same epoch, 1 ms steps, never backwards → a tick every 16 ms.  Per-tick physics is
+// untouched; only WHEN ticks run differs from stock (USER: fine for high refresh).  Plus timeBeginPeriod(1): the
+// vsync-off frame cap's Sleep() no longer oversleeps a 15.6 ms timer slice.
+typedef DWORD (WINAPI *gtc_t)(void);
+static gtc_t r_gtc;
+static DWORD g_gtc_base; static double g_gtc_q0;
+static volatile LONG g_gtc_last;
+static DWORD WINAPI d_gtc(void) {
+    DWORD v = g_fps ? g_gtc_base + (DWORD)(now_ms() - g_gtc_q0) : r_gtc();
+    LONG last = g_gtc_last;
+    if ((int32_t)(v - (DWORD)last) < 0) v = (DWORD)last;      // monotonic across fps changes (the clocks differ < 16 ms)
+    g_gtc_last = (LONG)v;
+    return v;
+}
+static void hook_clock(void) {
+    uint8_t *base = (uint8_t *)GetModuleHandleA(NULL);
+    IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
+    IMAGE_DATA_DIRECTORY dd = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_IMPORT];
+    if (!dd.VirtualAddress) return;
+    for (IMAGE_IMPORT_DESCRIPTOR *d = (IMAGE_IMPORT_DESCRIPTOR *)(base + dd.VirtualAddress); d->Name; d++) {
+        if (lstrcmpiA((const char *)(base + d->Name), "KERNEL32.dll")) continue;
+        IMAGE_THUNK_DATA *names = (IMAGE_THUNK_DATA *)(base + (d->OriginalFirstThunk ? d->OriginalFirstThunk : d->FirstThunk));
+        IMAGE_THUNK_DATA *slots = (IMAGE_THUNK_DATA *)(base + d->FirstThunk);
+        for (; names->u1.AddressOfData; names++, slots++) {
+            if (IMAGE_SNAP_BY_ORDINAL(names->u1.Ordinal)) continue;
+            if (strcmp((const char *)((IMAGE_IMPORT_BY_NAME *)(base + names->u1.AddressOfData))->Name, "GetTickCount")) continue;
+            r_gtc = (gtc_t)(void *)GetProcAddress(GetModuleHandleA("kernel32.dll"), "GetTickCount");
+            g_gtc_base = r_gtc(); g_gtc_q0 = now_ms(); g_gtc_last = (LONG)g_gtc_base;
+            DWORD old;
+            if (!VirtualProtect(&slots->u1.Function, sizeof(void *), PAGE_READWRITE, &old)) return;
+            slots->u1.Function = (uintptr_t)d_gtc;
+            VirtualProtect(&slots->u1.Function, sizeof(void *), old, &old);
+            HMODULE wm = LoadLibraryA("winmm.dll");
+            typedef UINT (WINAPI *tbp_t)(UINT);
+            tbp_t tbp = wm ? (tbp_t)(void *)GetProcAddress(wm, "timeBeginPeriod") : NULL;
+            if (tbp) tbp(1);
+            ml_log("[gfx] game clock: GetTickCount at 1 ms while interpolating (high refresh); timer period 1 ms");
+            return;
+        }
+    }
+}
+
 static int hook(const char *name, void *det, void **orig, uintptr_t *va_out, uint32_t *size_out) {
     uint32_t size = 0;
     uintptr_t va = sym_va_early(name, g_ed, &size);   // still hash-checked here: called after sym_init (late) too
@@ -817,6 +878,7 @@ static void gfx_late(void) {
     if (!hook("parallax_strip", (void *)d_pstrip, (void **)&o_pstrip, NULL, NULL))
         ml_log("[gfx] parallax_strip not hooked — paused backdrops' scenery layers sit off at wide views");
     if (g_cap) patch_tilecols();
+    hook_clock();
     g_frame_end = g_frame_va + fsize;
     g_par_end = g_par_va + psize;
     if (g_cap) patch_parallax(g_par_va, psize);
@@ -915,19 +977,32 @@ static int l_blit(lua_State *L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-static int l_trace(lua_State *L) {   // mod.gfx.trace() -> the last 256 world renders {t, shown, a, cam, lead}
+static int l_trace(lua_State *L) {   // mod.gfx.trace() -> {renders = {{t, shown, a, cam, lead, pres}...}, ticks = {{t, cam}...}}
     lua_newtable(L);
-    unsigned n = g_itr_n < 256 ? g_itr_n : 256;
+    lua_newtable(L);
+    unsigned n = g_itr_n < ITR ? g_itr_n : ITR;
     for (unsigned k = 0; k < n; k++) {
-        unsigned i = (g_itr_n - n + k) & 255;
+        unsigned i = (g_itr_n - n + k) & (ITR - 1);
         lua_newtable(L);
         lua_pushnumber(L, g_itr[i].t); lua_rawseti(L, -2, 1);
         lua_pushnumber(L, g_itr[i].shown); lua_rawseti(L, -2, 2);
         lua_pushnumber(L, g_itr[i].a); lua_rawseti(L, -2, 3);
         lua_pushinteger(L, g_itr[i].cam); lua_rawseti(L, -2, 4);
         lua_pushinteger(L, g_itr[i].lead); lua_rawseti(L, -2, 5);
+        lua_pushnumber(L, g_itr[i].pres); lua_rawseti(L, -2, 6);
         lua_rawseti(L, -2, (int)k + 1);
     }
+    lua_setfield(L, -2, "renders");
+    lua_newtable(L);
+    n = g_itk_n < ITR ? g_itk_n : ITR;
+    for (unsigned k = 0; k < n; k++) {
+        unsigned i = (g_itk_n - n + k) & (ITR - 1);
+        lua_newtable(L);
+        lua_pushnumber(L, g_itk[i].t); lua_rawseti(L, -2, 1);
+        lua_pushinteger(L, g_itk[i].cam); lua_rawseti(L, -2, 2);
+        lua_rawseti(L, -2, (int)k + 1);
+    }
+    lua_setfield(L, -2, "ticks");
     return 1;
 }
 static int l_apply(lua_State *L) {

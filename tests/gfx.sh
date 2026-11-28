@@ -40,7 +40,7 @@ echo "    fps auto: $((f1 - f0)) blended renders in 120 frames"
 for dir in R L; do
   "$SML" wait "$R" 'mod.input.pending() == 0' --timeout 60 >/dev/null; "$SML" play "$R" ".*40" --wait >/dev/null
   L "mod.input.play('$dir*700'); return 1" >/dev/null; sleep 2.6   # the trace (last 256 renders) is past the turn
-  out=$(L 'local t = mod.gfx.trace(); local o = {} for i = 2, #t do o[#o + 1] = string.format("%.3f %.3f %d %d %d %d", t[i][1], t[i-1][1], t[i][4], t[i-1][4], t[i][5], t[i-1][5]) end return table.concat(o, ";")' | tr -d '"')
+  out=$(L 'local t = mod.gfx.trace().renders; local o = {} for i = 2, #t do o[#o + 1] = string.format("%.3f %.3f %d %d %d %d", t[i][1], t[i-1][1], t[i][4], t[i-1][4], t[i][5], t[i-1][5]) end return table.concat(o, ";")' | tr -d '"')
   res=$(python3 - "$out" <<'PY'
 import sys, statistics
 rows = [list(map(float, r.split())) for r in sys.argv[1].split(";") if r.strip()]
