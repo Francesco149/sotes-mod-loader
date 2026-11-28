@@ -13,6 +13,7 @@
 #include "dinput_inject.h"
 #include "executor.h"
 #include "loader_internal.h"
+#include "gfx.h"
 
 #include <windows.h>
 #include <dinput.h>
@@ -46,7 +47,7 @@ static long g_n_gds, g_n_gdd, g_n_inj;
 static void enqueue(DWORD ofs, DWORD data) {
     if (g_qn == 256) { g_qh = (g_qh + 1) & 255; g_qn--; }
     dod7 *e = &g_q[(g_qh + g_qn) & 255];
-    e->ofs = ofs; e->data = data; e->ts = GetTickCount(); e->seq = ++g_seq;
+    e->ofs = ofs; e->data = data; e->ts = gfx_game_clock(); e->seq = ++g_seq;   // ts: the GAME's clock (it drops events > 100 ms old by it)
     g_qn++;
 }
 

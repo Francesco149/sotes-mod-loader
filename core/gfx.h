@@ -32,6 +32,7 @@ int  gfx_title_mode(void);
 // the frame dump's virtual clock: one 16 ms tick per present (gfx_vclock_tick after each present)
 void gfx_vclock(int on);
 void gfx_vclock_tick(void);
+uint32_t gfx_game_clock(void);   // the game's GetTickCount (virtual during a capture, offset after one)
 
 struct lua_State;
 void gfx_push_lua(struct lua_State *L);   // the mod.gfx table

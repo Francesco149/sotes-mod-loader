@@ -814,6 +814,9 @@ static DWORD WINAPI d_gtc(void) {
     g_gtc_last = (LONG)v;
     return v;
 }
+// the game's own clock (what its GetTickCount import answers): injected input events are stamped with it, since the
+// game drops buffered key events more than 100 ms older than its clock (a virtual or offset clock would lose every tap)
+uint32_t gfx_game_clock(void) { return r_gtc ? d_gtc() : GetTickCount(); }
 static void hook_clock(void) {
     uint8_t *base = (uint8_t *)GetModuleHandleA(NULL);
     IMAGE_NT_HEADERS *nt = (IMAGE_NT_HEADERS *)(base + ((IMAGE_DOS_HEADER *)base)->e_lfanew);
