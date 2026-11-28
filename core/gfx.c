@@ -802,6 +802,32 @@ static int l_info(lua_State *L) {
     ddp_lua_info(L);
     return 1;
 }
+// mod.gfx.blit(bank | slot, frame, x, y) — draw a sprite cel into the frame being presented (call it from
+// mod.on_frame: those run before the present).  Screen coordinates of the 640 x 480 UI (centred like retail's UI in
+// widescreen, clipped to the 4:3 column); bank = a retail bank index, or a slot pointer (sprites.bank(i).slot).
+// Retail's own resolver (decodes on demand) + keyed blit.
+static int l_blit(lua_State *L) {
+    if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
+    refresh_bb();
+    if (!g_bb_obj) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+    double a = luaL_checknumber(L, 1);
+    int frame = (int)luaL_checkinteger(L, 2), x = (int)luaL_checkinteger(L, 3), y = (int)luaL_checkinteger(L, 4);
+    void *slot;
+    if (a >= 0 && a < 4096) {
+        static const uint16_t BANKS[3] = { 0xaac, 0xb08, 0xb04 };
+        uintptr_t sys = sym_va("g_sys");
+        int ed = sym_edition();
+        if (!sys || ed < 0 || ed > 2) { lua_pushnil(L); lua_pushstring(L, "no sys"); return 2; }
+        slot = *(void **)(sys + BANKS[ed] + 4 * (int)a);
+    } else slot = (void *)(uintptr_t)a;
+    uintptr_t res = sym_va("rd_418470"), bk = sym_va("blt_keyed");
+    if (!slot || !res || !bk) { lua_pushnil(L); lua_pushstring(L, "no bank / symbols"); return 2; }
+    void *cel = ((void *(__fastcall *)(void *, void *, int))res)(slot, NULL, frame & 0xffff);
+    if (!cel) { lua_pushnil(L); lua_pushstring(L, "no such frame"); return 2; }
+    ((int (__fastcall *)(void *, void *, void *, int, int))bk)(cel, NULL, g_bb_obj, x, y);
+    lua_pushboolean(L, 1);
+    return 1;
+}
 static int l_trace(lua_State *L) {   // mod.gfx.trace() -> the last 256 world renders {t, shown, a, cam, lead}
     lua_newtable(L);
     unsigned n = g_itr_n < 256 ? g_itr_n : 256;
@@ -845,4 +871,5 @@ void gfx_push_lua(struct lua_State *L) {
     lua_pushcfunction(L, l_apply); lua_setfield(L, -2, "apply");
     lua_pushcfunction(L, ddp_lua_monitor); lua_setfield(L, -2, "monitor");
     lua_pushcfunction(L, l_trace); lua_setfield(L, -2, "trace");
+    lua_pushcfunction(L, l_blit); lua_setfield(L, -2, "blit");
 }

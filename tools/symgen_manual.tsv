@@ -124,3 +124,6 @@ gfx_bars_top      func ense-jp  0x493e70
 # the frame render's one-shot scene re-render into its cached 640x480 picture (menus' backdrop): thiscall (frame, dst)
 gfx_scene_snapshot func ense-en 0x493fe0
 gfx_scene_snapshot func ense-jp 0x493f20
+# the Options page's value chooser (thiscall menu, id): a row's pop-up list, open while it runs
+opt_choose        func ense-en  0x588cd0
+opt_choose        func ense-jp  0x587020

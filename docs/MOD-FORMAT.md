@@ -525,7 +525,7 @@ local page, err = mod.ui.native.page{
   on_save = function() end,      -- Save and Exit (also Back / Esc on a page: retail's pages save on Back)
   on_cancel = function() end,    -- left without saving (Cancel Changes → Yes)
 }
-mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil}
+mod.ui.native.status() -> {armed, why, pages, open = page id | nil, cursor = {kind, id} | nil, popup = a row's choice list is up}
 ```
 
 Rows are **staged** like retail's own options: a pick only changes the shown value; *Save and Exit* calls `set` for

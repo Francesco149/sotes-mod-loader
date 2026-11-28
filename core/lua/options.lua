@@ -63,6 +63,7 @@ local SIG = {
   opt_choices    = 'unsigned short __stdcall(short, int*)',
   opt_help       = 'char* __stdcall(short, char*)',
   opt_commit     = 'void __fastcall(void*)',
+  opt_choose     = 'int __thiscall(void*, int)',
   opt_set        = 'int __thiscall(void*, unsigned short, int)',
   menu_runner    = 'int __thiscall(void*, void*, int, void*, int, unsigned int)',   -- == title.lua's
 }
@@ -339,6 +340,9 @@ local function install()
   T('opt_help', { pre = H.help_pre })
   T('opt_set', { post = H.set_post })
   T('opt_commit', { pre = H.commit_pre })
+  if sym.va('opt_choose') then   -- status().popup: a row's choice list is up (a mod drawing on the page hides then)
+    T('opt_choose', { pre = function() st.choosing = true end, post = function() st.choosing = false end })
+  end
   st.armed = true
   logf('armed on %s (Options list + page hooks)', ed)
   return true
@@ -381,6 +385,7 @@ function native.status()
     local c = list_cursor(l)
     if c >= 0 and c < list_count(l) then cur = { kind = row_kind(l, c), id = row_id(l, c) } end
   end
-  return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur }
+  return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur,
+           popup = st.choosing == true }
 end
 ui.native = native

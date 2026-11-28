@@ -850,6 +850,7 @@ const sym_row SYM_ROWS[] = {
     { "obj_delete", SYM_FUNC, { 0x005a4460u, 0x005c6960u, 0x005c46b0u }, { 0xb15a3f03u, 0xb15a3f03u, 0x301774beu }, { 30, 30, 30 }, { 3, 1, 1 } },
     { "obj_free", SYM_FUNC, { 0x005a4480u, 0x00000000u, 0x00000000u }, { 0x975cca50u, 0x00000000u, 0x00000000u }, { 312, 0, 0 }, { 3, 0, 0 } },
     { "opt_choices", SYM_FUNC, { 0x00568320u, 0x00589470u, 0x005877c0u }, { 0xcf5a2d24u, 0x6c386aecu, 0x6c386aecu }, { 964, 996, 996 }, { 1, 3, 3 } },
+    { "opt_choose", SYM_FUNC, { 0x00567ba0u, 0x00588cd0u, 0x00587020u }, { 0x55bf59e9u, 0x21944be9u, 0x21944be9u }, { 1647, 1645, 1645 }, { 1, 3, 3 } },
     { "opt_commit", SYM_FUNC, { 0x00565840u, 0x005886e0u, 0x00586a30u }, { 0xdbdd2f93u, 0xdbdd2f93u, 0xdbdd2f93u }, { 115, 115, 115 }, { 2, 3, 3 } },
     { "opt_help", SYM_FUNC, { 0x00566850u, 0x00589d20u, 0x00588070u }, { 0x9838acc7u, 0x9838acc7u, 0x9838acc7u }, { 337, 387, 387 }, { 1, 3, 3 } },
     { "opt_label", SYM_FUNC, { 0x00566570u, 0x005889a0u, 0x00586cf0u }, { 0x03f55c26u, 0x03f55c26u, 0x03f55c26u }, { 485, 535, 535 }, { 1, 3, 3 } },
