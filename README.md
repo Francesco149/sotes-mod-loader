@@ -13,6 +13,8 @@ package-manager style from git-repo sources.
 
 ## Showcase
 
+https://github.com/user-attachments/assets/eb3fa67b-0eb0-4583-a0c3-c4c67fc1c12d
+
 See what mods built on this loader look like — new rooms, characters, portraits, monsters and a whole
 shop-keeping side game, with screenshots and notes on how each piece is injected:
 **[sotes-mods → Showcase](https://github.com/Francesco149/sotes-mods#showcase)**.
