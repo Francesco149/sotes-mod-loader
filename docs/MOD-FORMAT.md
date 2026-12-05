@@ -108,7 +108,8 @@ mod.game.items.set_gold(cp)     -> cp (clamped to [0, cap])
                                 -- every WRITE runs only on the engine thread (on_frame / main / dev-server lua);
                                 --   elsewhere it returns nil, "...refused..."
 -- sandbox ops (api 1.2) — engine-thread only; each is the engine's own mechanism, not a re-implementation:
-mod.game.map.rooms()            -> {{key, map, loadable, exits = {{gate, to}, ...}}, ...}  the area table = every room
+mod.game.map.rooms()            -> {{key, map, data, wmap, loadable, exits = {{gate, to}, ...}}, ...}  the area table = every room
+                                --   (api 1.16: data = the map's DATA id for maps.read; wmap (SE) ≠ 0 = a W-map file)
                                 --   the scene loop can load; loadable = its map data exists (retail's own lookup)
 mod.game.map.room(key)          -> one of those | nil
 mod.game.map.warp(key[, gate[, force]]) -> true | nil, why   warp the party (gate 0 / unknown = the room's first gate).
@@ -574,7 +575,17 @@ mod.gfx.trace() -> {renders = last 4096 blended world renders {time ms, shown ms
                     ticks = last 4096 ticks {time ms, camera x}} (debug: frame-by-frame scroll analysis)
 mod.gfx.blit(bank | slot, frame, x, y) -> true | nil, why   -- a sprite cel into the frame being presented (call from
                                  -- mod.on_frame); 640 x 480 UI coordinates; retail's resolver + keyed blit
+-- api 1.16: mod drawing on the presented frame (call from mod.on_frame; VIEW coordinates 0..view_w x 0..480 — place
+-- things yourself from info().view_w; any back-buffer depth: 16 / 24 / 32 bpp, by the surface's masks)
+mod.gfx.fill(x, y, w, h, r, g, b[, a = 255]) -> true      -- a rectangle, alpha-blended
+mod.gfx.image(img, x, y[, {sx=, sy=, w=, h=, alpha=}]) -> true   -- a mod.image (RGBA), per-pixel alpha; sx/sy/w/h = a
+                                 -- source window (scrolling a big image), alpha = an extra 0..255 factor
+mod.gfx.text(x, y, str[, {r=, g=, b=, size = 14, face = "Tahoma", bold = true, outline = true, align = "left" |
+             "center" | "right", measure = false}]) -> w, h   -- GDI text (the edition's ANSI code page), dark 1-px outline;
+                                 -- measure = only return the size
 ```
+Note: `tools/sml shot R` reads the back buffer when the dev server's job runs, before the mods draw: check mod drawing
+with `sml shot R --x` (the X screen).
 
 oss_loader.cfg: `wide=0` (stock 640 back buffer), `aspect=`, `fps=` (boot values; `display.*` in oss_mods.cfg — the
 display mod's — wins), `ddraw_takeover=1|2` (the presenter: needed for wide and high refresh).

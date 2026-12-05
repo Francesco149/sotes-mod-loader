@@ -1104,6 +1104,162 @@ static int l_apply(lua_State *L) {
     lua_pushstring(L, msg[0] ? msg : "applied");
     return 2;
 }
+
+// ── mod.gfx.fill / image / text (api 1.16): mod drawing into the frame being presented ──
+// Coordinates are the VIEW's (0..view_w x 0..480; 640 wide without widescreen): the caller places things itself
+// (mod.gfx.info().view_w).  Call from mod.on_frame (engine thread), after the game drew its frame, before the present.
+typedef struct { uint8_t *p; int pitch, bypp, w, h; int sh[3], bits[3]; } bbl_t;
+static void mask_shift(DWORD m, int *sh, int *bits) {
+    int s = 0, b = 0;
+    if (m) { while (!(m & 1)) { m >>= 1; s++; } while (m & 1) { m >>= 1; b++; } }
+    *sh = s; *bits = b;
+}
+static int bb_lock(bbl_t *b) {
+    refresh_bb();
+    if (!g_bb) return 0;
+    DDSURFACEDESC2 d; memset(&d, 0, sizeof d); d.dwSize = sizeof d;
+    if (FAILED(g_bb->lpVtbl->Lock(g_bb, NULL, &d, DDLOCK_WAIT, NULL)) || !d.lpSurface) return 0;
+    b->p = (uint8_t *)d.lpSurface; b->pitch = (int)d.lPitch; b->bypp = (int)d.ddpfPixelFormat.dwRGBBitCount / 8;
+    b->w = (int)d.dwWidth; if (b->w > gfx_view_w()) b->w = gfx_view_w();
+    b->h = (int)d.dwHeight < 480 ? (int)d.dwHeight : 480;
+    DWORD rm = d.ddpfPixelFormat.dwRBitMask, gm = d.ddpfPixelFormat.dwGBitMask, bm = d.ddpfPixelFormat.dwBBitMask;
+    if (!rm) { rm = b->bypp == 2 ? 0xf800 : 0xff0000; gm = b->bypp == 2 ? 0x07e0 : 0xff00; bm = b->bypp == 2 ? 0x1f : 0xff; }
+    mask_shift(rm, &b->sh[0], &b->bits[0]); mask_shift(gm, &b->sh[1], &b->bits[1]); mask_shift(bm, &b->sh[2], &b->bits[2]);
+    if (b->bypp < 2 || b->bypp > 4) { g_bb->lpVtbl->Unlock(g_bb, NULL); return 0; }
+    return 1;
+}
+static void bb_unlock(void) { g_bb->lpVtbl->Unlock(g_bb, NULL); }
+static inline uint32_t px_get(const bbl_t *b, const uint8_t *q) {
+    return b->bypp == 2 ? *(const uint16_t *)q : b->bypp == 3 ? (uint32_t)q[0] | q[1] << 8 | q[2] << 16 : *(const uint32_t *)q;
+}
+static inline void px_put(const bbl_t *b, uint8_t *q, uint32_t v) {
+    if (b->bypp == 2) *(uint16_t *)q = (uint16_t)v;
+    else if (b->bypp == 3) { q[0] = (uint8_t)v; q[1] = (uint8_t)(v >> 8); q[2] = (uint8_t)(v >> 16); }
+    else *(uint32_t *)q = v;
+}
+static inline int ch_get(const bbl_t *b, uint32_t v, int c) {
+    int n = b->bits[c]; uint32_t x = (v >> b->sh[c]) & ((1u << n) - 1);
+    return n >= 8 ? (int)(x >> (n - 8)) : (int)((x << (8 - n)) | (x >> (2 * n - 8 > 0 ? 2 * n - 8 : 0)));
+}
+static inline uint32_t ch_put(const bbl_t *b, int v, int c) {
+    int n = b->bits[c]; return (uint32_t)(n >= 8 ? v << (n - 8) : v >> (8 - n)) << b->sh[c];
+}
+static inline void blend(const bbl_t *b, uint8_t *q, int r, int g, int bl, int a) {
+    if (a <= 0) return;
+    if (a < 255) {
+        uint32_t o = px_get(b, q);
+        r = (r * a + ch_get(b, o, 0) * (255 - a) + 127) / 255;
+        g = (g * a + ch_get(b, o, 1) * (255 - a) + 127) / 255;
+        bl = (bl * a + ch_get(b, o, 2) * (255 - a) + 127) / 255;
+    }
+    px_put(b, q, ch_put(b, r, 0) | ch_put(b, g, 1) | ch_put(b, bl, 2));
+}
+// mod.gfx.fill(x, y, w, h, r, g, b[, a = 255]) -> true | nil, why
+static int l_fill(lua_State *L) {
+    if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
+    int x = (int)luaL_checkinteger(L, 1), y = (int)luaL_checkinteger(L, 2), w = (int)luaL_checkinteger(L, 3), h = (int)luaL_checkinteger(L, 4);
+    int r = (int)luaL_checkinteger(L, 5), g = (int)luaL_checkinteger(L, 6), bl = (int)luaL_checkinteger(L, 7), a = (int)luaL_optinteger(L, 8, 255);
+    bbl_t b;
+    if (!bb_lock(&b)) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+    int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > b.w ? b.w : x + w, y1 = y + h > b.h ? b.h : y + h;
+    for (int yy = y0; yy < y1; yy++) {
+        uint8_t *q = b.p + (size_t)yy * b.pitch + (size_t)x0 * b.bypp;
+        for (int xx = x0; xx < x1; xx++, q += b.bypp) blend(&b, q, r, g, bl, a);
+    }
+    bb_unlock();
+    lua_pushboolean(L, 1);
+    return 1;
+}
+// mod.gfx.image(img, x, y[, {sx=, sy=, w=, h=, alpha=255}]) -> true | nil, why   img = a mod.image (RGBA, px = uint8_t[])
+static int l_image(lua_State *L) {
+    if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
+    luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "w"); lua_getfield(L, 1, "h"); lua_getfield(L, 1, "px");
+    int iw = (int)lua_tointeger(L, -3), ih = (int)lua_tointeger(L, -2);
+    const uint8_t *px = (const uint8_t *)lua_topointer(L, -1);
+    lua_pop(L, 3);
+    if (iw <= 0 || ih <= 0 || !px) { lua_pushnil(L); lua_pushstring(L, "not an image"); return 2; }
+    int x = (int)luaL_checkinteger(L, 2), y = (int)luaL_checkinteger(L, 3);
+    int sx = 0, sy = 0, sw = iw, shh = ih, ga = 255;
+    if (lua_istable(L, 4)) {
+        lua_getfield(L, 4, "sx"); if (lua_isnumber(L, -1)) sx = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "sy"); if (lua_isnumber(L, -1)) sy = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "w"); if (lua_isnumber(L, -1)) sw = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "h"); if (lua_isnumber(L, -1)) shh = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "alpha"); if (lua_isnumber(L, -1)) ga = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+    }
+    if (sx < 0) { sw += sx; x -= sx; sx = 0; }
+    if (sy < 0) { shh += sy; y -= sy; sy = 0; }
+    if (sx + sw > iw) sw = iw - sx;
+    if (sy + shh > ih) shh = ih - sy;
+    bbl_t b;
+    if (!bb_lock(&b)) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+    for (int j = 0; j < shh; j++) {
+        int yy = y + j; if (yy < 0 || yy >= b.h) continue;
+        const uint8_t *s = px + ((size_t)(sy + j) * iw + sx) * 4;
+        uint8_t *q = b.p + (size_t)yy * b.pitch;
+        for (int i = 0; i < sw; i++, s += 4) {
+            int xx = x + i; if (xx < 0 || xx >= b.w || !s[3]) continue;
+            blend(&b, q + (size_t)xx * b.bypp, s[0], s[1], s[2], s[3] * ga / 255);
+        }
+    }
+    bb_unlock();
+    lua_pushboolean(L, 1);
+    return 1;
+}
+// mod.gfx.text(x, y, str[, {r=, g=, b=, size=14, face="Tahoma", bold=true, outline=true, align="left"|"center"|"right"}])
+//   -> width | nil, why       GDI text on the back buffer (the edition's ANSI code page); size = cell height in px
+static HFONT g_font; static int g_font_size, g_font_bold; static char g_font_face[32];
+static int l_text(lua_State *L) {
+    if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
+    int x = (int)luaL_checkinteger(L, 1), y = (int)luaL_checkinteger(L, 2);
+    size_t n; const char *str = luaL_checklstring(L, 3, &n);
+    int r = 255, g = 255, bl = 255, size = 14, bold = 1, outline = 1, align = 0, measure = 0;
+    const char *face = "Tahoma";
+    if (lua_istable(L, 4)) {
+        lua_getfield(L, 4, "r"); if (lua_isnumber(L, -1)) r = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "g"); if (lua_isnumber(L, -1)) g = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "b"); if (lua_isnumber(L, -1)) bl = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "size"); if (lua_isnumber(L, -1)) size = (int)lua_tointeger(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "bold"); if (!lua_isnil(L, -1)) bold = lua_toboolean(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "outline"); if (!lua_isnil(L, -1)) outline = lua_toboolean(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "measure"); if (!lua_isnil(L, -1)) measure = lua_toboolean(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "face"); if (lua_isstring(L, -1)) face = lua_tostring(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "align");
+        if (lua_isstring(L, -1)) { const char *a = lua_tostring(L, -1); align = a[0] == 'c' ? 1 : a[0] == 'r' ? 2 : 0; }
+        lua_pop(L, 1);
+    }
+    refresh_bb();
+    if (!g_bb) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+    if (!g_font || g_font_size != size || g_font_bold != bold || strncmp(g_font_face, face, sizeof g_font_face - 1)) {
+        if (g_font) DeleteObject(g_font);
+        g_font = CreateFontA(-size, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                             CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, face);
+        g_font_size = size; g_font_bold = bold; snprintf(g_font_face, sizeof g_font_face, "%s", face);
+    }
+    HDC dc = NULL;
+    HRESULT hr = o_GetDC ? o_GetDC(g_bb, &dc) : g_bb->lpVtbl->GetDC(g_bb, &dc);
+    if (FAILED(hr) || !dc) { lua_pushnil(L); lua_pushstring(L, "GetDC failed"); return 2; }
+    HGDIOBJ old = SelectObject(dc, g_font);
+    SIZE ext = {0, 0}; GetTextExtentPoint32A(dc, str, (int)n, &ext);
+    if (!measure) {
+        TextOutA_t out = o_TextOutA ? o_TextOutA : TextOutA;
+        int tx = align == 1 ? x - ext.cx / 2 : align == 2 ? x - ext.cx : x;
+        SetBkMode(dc, TRANSPARENT);
+        if (outline) {
+            SetTextColor(dc, RGB(16, 12, 8));
+            static const int o8[8][2] = {{-1,0},{1,0},{0,-1},{0,1},{-1,-1},{1,-1},{-1,1},{1,1}};
+            for (int k = 0; k < 8; k++) out(dc, tx + o8[k][0], y + o8[k][1], str, (int)n);
+        }
+        SetTextColor(dc, RGB(r, g, bl));
+        out(dc, tx, y, str, (int)n);
+    }
+    SelectObject(dc, old);
+    if (o_ReleaseDC) o_ReleaseDC(g_bb, dc); else g_bb->lpVtbl->ReleaseDC(g_bb, dc);
+    lua_pushinteger(L, ext.cx);
+    lua_pushinteger(L, ext.cy);
+    return 2;
+}
 void gfx_push_lua(struct lua_State *L) {
     lua_newtable(L);
     lua_pushcfunction(L, l_info); lua_setfield(L, -2, "info");
@@ -1114,4 +1270,7 @@ void gfx_push_lua(struct lua_State *L) {
     lua_pushcfunction(L, l_vclock); lua_setfield(L, -2, "vclock");
     lua_pushcfunction(L, l_dump_frames); lua_setfield(L, -2, "dump_frames");
     lua_pushcfunction(L, l_blit); lua_setfield(L, -2, "blit");
+    lua_pushcfunction(L, l_fill); lua_setfield(L, -2, "fill");
+    lua_pushcfunction(L, l_image); lua_setfield(L, -2, "image");
+    lua_pushcfunction(L, l_text); lua_setfield(L, -2, "text");
 }
