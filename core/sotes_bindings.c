@@ -393,6 +393,8 @@ static void push_room_rec(lua_State *L, const sotes_layout *l, uintptr_t areas, 
     lua_pushboolean(L, map_data_ok(l, areas, rec)); lua_setfield(L, -2, "loadable");
     lua_pushinteger(L, rdi(rec));     lua_setfield(L, -2, "key");
     lua_pushinteger(L, rdi(rec + 4)); lua_setfield(L, -2, "map");
+    lua_pushinteger(L, rd16(rec + 0xc)); lua_setfield(L, -2, "data");     // api 1.16: the map DATA id (maps.read)
+    if (l->rec_wmap) { lua_pushinteger(L, rdi(rec + l->rec_wmap)); lua_setfield(L, -2, "wmap"); }   // SE: ≠ 0 = W-map file
     lua_newtable(L);
     int k = 0;
     for (int i = 0; i < 20; i++) {
