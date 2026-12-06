@@ -67,9 +67,16 @@ ImGui + LuaJIT source + a 32-bit host gcc for LuaJIT's buildvm).
 nix develop --command make -C core        # -> build/version.dll
 ```
 
-## Install (hand install; the launcher automates this later)
+## Install
 
-Beside the game exe (`…\steamapps\common\sotes\`):
+**Players:** the [latest release](https://github.com/Francesco149/sotes-mod-loader/releases/latest) —
+Windows: `sotes-mod-loader-<version>.zip` (unzip anywhere, run `sotes-launcher.exe`: Browse → install mods, Launch →
+Launch game); Steam Deck / Linux: `FortuneSummonersModLauncher` (double-click in Desktop Mode → *Install Fortune
+Summoners Mods*).  Step by step with pictures: the [website](https://francesco149.github.io/sotes-mod-loader/).
+Release build: `tools/release.py` (both downloads; `--smoke --game DIR --registry URL --install ID --proxy --launch`
+runs the launcher's install path headless for a release check).
+
+**By hand**, beside the game exe (`…\steamapps\common\sotes\`):
 
 ```
 version.dll             <- build/version.dll (this loader)
@@ -78,11 +85,8 @@ mods\<name>\init.lua     <- one or more Lua mods
 mods\<name>.dll          <- and/or native mods
 ```
 
-Launch normally. `oss_modloader.log` (beside the exe) records each mod loaded.
-
-**Config** (optional): drop `oss_loader.cfg` beside `version.dll` (see
-[`oss_loader.cfg.example`](oss_loader.cfg.example)). `skip_launcher=1` auto-dismisses the
-game's `#32770` launcher for a hands-free boot (OFF by default — end users click Launch).
+Launch normally. `oss_modloader.log` (beside the exe) records each mod loaded.  **Config** (optional):
+`oss_loader.cfg` beside `version.dll` (see [`oss_loader.cfg.example`](oss_loader.cfg.example)).
 
 ## Steam Deck / Linux
 
