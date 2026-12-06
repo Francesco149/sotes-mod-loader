@@ -161,24 +161,46 @@ pub fn app_of(game_dir: &Path) -> Option<AppInstall> {
     None
 }
 
-// ── Proton DLL override ───────────────────────────────────────────────────────────────────────────────────────
+// ── Proton prefix settings (user.reg) ─────────────────────────────────────────────────────────────────────────
 
-/// `[Software\\Wine\\AppDefaults\\<exe>\\DllOverrides]` as written in user.reg (backslashes doubled).
+/// One per-exe value under `[Software\\Wine\\AppDefaults\\<exe>\\<subkey>]`: `"<name>"="<data>"`.  A present value
+/// counts as set when its (lower-case) line contains `check`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RegSetting {
+    pub subkey: &'static str,
+    pub name: &'static str,
+    pub data: &'static str,
+    pub check: &'static str,
+}
+
+/// The loader: Proton loads the game folder's `version.dll` (native first).
+pub const DLL_OVERRIDE: RegSetting = RegSetting { subkey: "DllOverrides", name: PROXY_DLL, data: "native,builtin", check: "\"native" };
+/// Wine's software DirectDraw (`renderer=no3d`): the game is pure DirectDraw and the loader presents through
+/// D3D11 / DXVK, so wined3d's GPU path is wasted (measured on the Deck: game CPU 117 % → 76 %; at a 3 W TDP
+/// 56 fps instead of 49).
+pub const NO3D: RegSetting = RegSetting { subkey: "Direct3D", name: "renderer", data: "no3d", check: "\"no3d\"" };
+
+/// `[Software\\Wine\\AppDefaults\\<exe>\\<subkey>]` as written in user.reg (backslashes doubled).
+pub fn reg_key_for(exe: &str, subkey: &str) -> String {
+    format!(r"[Software\\Wine\\AppDefaults\\{exe}\\{subkey}]")
+}
+
+/// The DllOverrides key of `exe`.
 pub fn reg_key(exe: &str) -> String {
-    format!(r"[Software\\Wine\\AppDefaults\\{exe}\\DllOverrides]")
+    reg_key_for(exe, DLL_OVERRIDE.subkey)
 }
 
 fn is_key(line: &str, key: &str) -> bool {
     line.len() >= key.len() && line[..key.len()].eq_ignore_ascii_case(key)
 }
 
-fn is_val(line: &str, dll: &str) -> bool {
-    line.trim().to_ascii_lowercase().starts_with(&format!("\"{}\"=", dll.to_ascii_lowercase()))
+fn is_val(line: &str, name: &str) -> bool {
+    line.trim().to_ascii_lowercase().starts_with(&format!("\"{}\"=", name.to_ascii_lowercase()))
 }
 
-/// Whether `user.reg` text carries the `dll` override (native first) for `exe`.
-pub fn reg_has_override(text: &str, exe: &str, dll: &str) -> bool {
-    let key = reg_key(exe);
+/// Whether `user.reg` text carries setting `r` for `exe`.
+pub fn reg_has(text: &str, exe: &str, r: &RegSetting) -> bool {
+    let key = reg_key_for(exe, r.subkey);
     let lines: Vec<&str> = text.lines().collect();
     for (i, l) in lines.iter().enumerate() {
         if is_key(l, &key) {
@@ -186,8 +208,8 @@ pub fn reg_has_override(text: &str, exe: &str, dll: &str) -> bool {
                 if m.starts_with('[') {
                     break;
                 }
-                if is_val(m, dll) {
-                    return m.to_ascii_lowercase().contains("\"native");
+                if is_val(m, r.name) {
+                    return m.to_ascii_lowercase().contains(r.check);
                 }
             }
         }
@@ -195,11 +217,11 @@ pub fn reg_has_override(text: &str, exe: &str, dll: &str) -> bool {
     false
 }
 
-/// `user.reg` text with the `dll` override for `exe` set (`on`) or removed (the key dropped when it held only ours).
-/// `stamp` = the key's timestamp (Wine writes the unix time after the key).
-pub fn reg_with_override(text: &str, exe: &str, dll: &str, on: bool, stamp: u64) -> String {
-    let key = reg_key(exe);
-    let val = format!("\"{dll}\"=\"native,builtin\"");
+/// `user.reg` text with setting `r` for `exe` set (`on`) or removed (the key dropped when it held only ours).
+/// `stamp` = a new key's timestamp (Wine writes the unix time after the key).
+pub fn reg_with(text: &str, exe: &str, r: &RegSetting, on: bool, stamp: u64) -> String {
+    let key = reg_key_for(exe, r.subkey);
+    let val = format!("\"{}\"=\"{}\"", r.name, r.data);
     let lines: Vec<&str> = text.lines().collect();
     let mut out: Vec<String> = Vec::new();
     let mut found = false;
@@ -211,7 +233,7 @@ pub fn reg_with_override(text: &str, exe: &str, dll: &str, on: bool, stamp: u64)
             let mut block: Vec<String> = vec![l.to_owned()];
             i += 1;
             while i < lines.len() && !lines[i].starts_with('[') {
-                if !is_val(lines[i], dll) {
+                if !is_val(lines[i], r.name) {
                     block.push(lines[i].to_owned());
                 }
                 i += 1;
@@ -253,26 +275,26 @@ pub fn reg_with_override(text: &str, exe: &str, dll: &str, on: bool, stamp: u64)
     s
 }
 
-/// The override for every exe in `exes`.
-pub fn reg_with_overrides(text: &str, exes: &[&str], dll: &str, on: bool, stamp: u64) -> String {
-    exes.iter().fold(text.to_owned(), |t, exe| reg_with_override(&t, exe, dll, on, stamp))
+/// Setting `r` for every exe in `exes`.
+pub fn reg_with_all(text: &str, exes: &[&str], r: &RegSetting, on: bool, stamp: u64) -> String {
+    exes.iter().fold(text.to_owned(), |t, exe| if reg_has(&t, exe, r) == on { t } else { reg_with(&t, exe, r, on, stamp) })
 }
 
-/// The prefix's override state for all `exes`: `None` = no prefix yet (start the game once from Steam).
-pub fn override_state(user_reg: &Path, exes: &[&str], dll: &str) -> Option<bool> {
-    std::fs::read_to_string(user_reg).ok().map(|t| exes.iter().all(|e| reg_has_override(&t, e, dll)))
+/// The prefix's state of `r` for all `exes`: `None` = no prefix yet (start the game once from Steam).
+pub fn reg_state(user_reg: &Path, exes: &[&str], r: &RegSetting) -> Option<bool> {
+    std::fs::read_to_string(user_reg).ok().map(|t| exes.iter().all(|e| reg_has(&t, e, r)))
 }
 
 fn unix_now() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
 }
 
-/// Set / remove the override for `exes` in a prefix's `user.reg` (a one-time `user.reg.oss-backup` first; atomic
-/// replace).  The game must be closed (wineserver rewrites the file).  Returns whether the file changed.
-pub fn set_overrides(user_reg: &Path, exes: &[&str], dll: &str, on: bool) -> Result<bool> {
+/// Set / remove `r` for `exes` in a prefix's `user.reg` (a one-time `user.reg.oss-backup` first; atomic replace).
+/// The game must be closed (wineserver rewrites the file).  Returns whether the file changed.
+pub fn set_reg(user_reg: &Path, exes: &[&str], r: &RegSetting, on: bool) -> Result<bool> {
     let text = std::fs::read_to_string(user_reg).with_context(|| format!("reading {}", user_reg.display()))?;
-    let new = reg_with_overrides(&text, exes, dll, on, unix_now());
-    if new == text || exes.iter().all(|e| reg_has_override(&text, e, dll) == on) {
+    let new = reg_with_all(&text, exes, r, on, unix_now());
+    if new == text {
         return Ok(false);
     }
     if game_running() {
@@ -286,6 +308,37 @@ pub fn set_overrides(user_reg: &Path, exes: &[&str], dll: &str, on: bool) -> Res
     std::fs::write(&tmp, new).with_context(|| format!("writing {}", tmp.display()))?;
     std::fs::rename(&tmp, user_reg).with_context(|| format!("replacing {}", user_reg.display()))?;
     Ok(true)
+}
+
+// the DllOverrides helpers (the loader), in terms of the above
+
+fn dll_setting(dll: &str) -> RegSetting {
+    // the only DLL ever overridden is the proxy; a different name would need its own const
+    debug_assert!(dll.eq_ignore_ascii_case(PROXY_DLL));
+    DLL_OVERRIDE
+}
+
+/// Whether `user.reg` text carries the `dll` override (native first) for `exe`.
+pub fn reg_has_override(text: &str, exe: &str, dll: &str) -> bool {
+    reg_has(text, exe, &dll_setting(dll))
+}
+
+/// `user.reg` text with the `dll` override for `exe` set (`on`) or removed.
+pub fn reg_with_override(text: &str, exe: &str, dll: &str, on: bool, stamp: u64) -> String {
+    reg_with(text, exe, &dll_setting(dll), on, stamp)
+}
+
+/// The override for every exe in `exes`.
+pub fn reg_with_overrides(text: &str, exes: &[&str], dll: &str, on: bool, stamp: u64) -> String {
+    reg_with_all(text, exes, &dll_setting(dll), on, stamp)
+}
+
+pub fn override_state(user_reg: &Path, exes: &[&str], dll: &str) -> Option<bool> {
+    reg_state(user_reg, exes, &dll_setting(dll))
+}
+
+pub fn set_overrides(user_reg: &Path, exes: &[&str], dll: &str, on: bool) -> Result<bool> {
+    set_reg(user_reg, exes, &dll_setting(dll), on)
 }
 
 /// A process whose argument ends in one of the game's exes (Proton's `…/sotes_en.exe`, Wine's `S:\…\sotes.exe`).
@@ -654,7 +707,6 @@ mod tests {
         assert!(on.contains("[Software\\\\Wine\\\\AppDefaults\\\\sotes_en.exe\\\\DllOverrides] 1765000000\n\"version\"=\"native,builtin\"\n"));
         assert!(on.contains("[Software\\\\Wine\\\\AppDefaults\\\\sotes.exe\\\\DllOverrides] 1765000000\n\"version\"=\"native,builtin\"\n"));
         assert!(exes.iter().all(|e| reg_has_override(&on, e, "version")));
-        assert!(!reg_has_override(&on, "sotes_en.exe", "d3d8"));
         assert!(on.contains("rayne1.exe") && on.contains("LogPixels")); // other keys stay
         assert_eq!(reg_with_overrides(&on, exes, "version", true, 1), on); // idempotent (the stamp of an existing key kept)
         let off = reg_with_overrides(&on, exes, "version", false, 1);
@@ -674,6 +726,30 @@ mod tests {
         let b = format!("{} 1\n\"version\"=\"builtin\"\n", reg_key("sotes.exe"));
         assert!(!reg_has_override(&b, "sotes.exe", "version"));
         assert!(reg_has_override(&reg_with_override(&b, "sotes.exe", "version", true, 1), "sotes.exe", "version"));
+    }
+
+    #[test]
+    fn no3d_renderer_both_exes_beside_the_dll_override() {
+        let exes = SE.exes;
+        let with_dll = reg_with_all(REG, exes, &DLL_OVERRIDE, true, 7);
+        let on = reg_with_all(&with_dll, exes, &NO3D, true, 8);
+        for e in exes {
+            assert!(reg_has(&on, e, &NO3D) && reg_has(&on, e, &DLL_OVERRIDE));
+            assert!(on.contains(&format!("{} 8\n\"renderer\"=\"no3d\"\n", reg_key_for(e, "Direct3D"))));
+        }
+        assert_eq!(reg_with_all(&on, exes, &NO3D, true, 9), on); // idempotent
+        let off = reg_with_all(&on, exes, &NO3D, false, 9);
+        assert!(exes.iter().all(|e| !reg_has(&off, e, &NO3D) && reg_has(&off, e, &DLL_OVERRIDE)));
+        assert!(!off.contains("Direct3D"));
+        assert_eq!(off, with_dll); // removal undoes the add exactly
+        assert_eq!(reg_with_all(&off, exes, &NO3D, false, 9), off);
+        // another renderer value is not "on"; setting replaces it, other values in the key stay
+        let gl = format!("{REG}\n{} 1\n\"renderer\"=\"gl\"\n\"csmt\"=dword:00000001\n", reg_key_for("sotes.exe", "Direct3D"));
+        assert!(!reg_has(&gl, "sotes.exe", &NO3D));
+        let set = reg_with(&gl, "sotes.exe", &NO3D, true, 2);
+        assert!(reg_has(&set, "sotes.exe", &NO3D) && set.contains("csmt") && !set.contains("\"gl\""));
+        let unset = reg_with(&set, "sotes.exe", &NO3D, false, 2);
+        assert!(!reg_has(&unset, "sotes.exe", &NO3D) && unset.contains("csmt"));
     }
 
     #[test]

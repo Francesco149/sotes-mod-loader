@@ -51,8 +51,9 @@ pub const CLASSIC_NO_KEYS: &[&str] = &["aspect", "fps"];
 pub const CLASSIC_MODS: &[&str] = &["dashboard", "trainer"];
 
 /// Steam Input for the 2012 edition (its default Deck layout is keyboard + mouse).
-pub const CLASSIC_PAD_NOTE: &str =
-    "2012 edition: in Steam pick the controller layout 'Gamepad' (the game's own pad support) — Steam's default sends WASD keys";
+pub const CLASSIC_PAD_NOTE: &str = "2012 edition: set Steam's controller layout to Gamepad";
+/// The same, explained (the `--setup` output).
+pub const CLASSIC_PAD_NOTE_LONG: &str = "2012 edition: Steam's default controller layout sends WASD keys; pick 'Gamepad' in the game's Controller settings, then remap in the game's Options → Gamepad Setup (its defaults put Menu on R3, healing on A)";
 
 /// The 2012 edition's folder (`sotes.exe` without the SE's `sotes_en.exe`).
 pub fn is_classic(g: &GameDir) -> bool {
@@ -230,6 +231,23 @@ pub fn ensure_override(g: &GameDir) -> Result<PrefixState> {
         return Ok(PrefixState::On);
     }
     Ok(st)
+}
+
+/// Wine's software DirectDraw (`renderer=no3d`, `steam::NO3D`) in the game's prefix: `None` = not a Steam install / no
+/// prefix yet.
+pub fn no3d_state(g: &GameDir) -> Option<bool> {
+    let app = steam_app(g)?;
+    steam::reg_state(&app.user_reg(), &app.exes(), &steam::NO3D)
+}
+
+/// Set / remove `renderer=no3d` for every exe of the game's app (the game must be closed).  `Ok(None)` = nothing to
+/// do here (not Steam / no prefix yet); else whether the file changed.
+pub fn set_no3d(g: &GameDir, on: bool) -> Result<Option<bool>> {
+    let Some(app) = steam_app(g) else { return Ok(None) };
+    if !app.user_reg().is_file() {
+        return Ok(None);
+    }
+    steam::set_reg(&app.user_reg(), &app.exes(), &steam::NO3D, on).map(Some)
 }
 
 /// Start the game.  Linux + Steam install: through Steam (detached; returns at once).  Otherwise: the exe.

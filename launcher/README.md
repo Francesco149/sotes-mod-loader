@@ -39,7 +39,9 @@ Recettear loader's launcher (`core/src/steam.rs`, `core/src/bgm.rs`, `gui/src/{p
   edition (203510, `Fortune Summoners/`, `sotes.exe`):
   loader `version.dll` + `realver.dll` (the prefix's `syswow64/version.dll`; before the first start the Proton
   build's `files/lib/wine/i386-windows/version.dll`) → Proton override in `compatdata/<appid>/pfx/user.reg`
-  (`"version"="native,builtin"` per exe; backup `user.reg.oss-backup` once; only with the game closed) → the music
+  (`"version"="native,builtin"` per exe, plus `[…\\<exe>\\Direct3D]` `"renderer"="no3d"` = Wine's software
+  DirectDraw, lighter since the loader presents through DXVK — Settings → DirectDraw renderer switches it; backup
+  `user.reg.oss-backup` once; only with the game closed) → the music
   fix's `oss_bgm/<fnv1a64>.ogg` (the WMA tracks carved out of the game's DLLs, encoded by the system `ffmpeg`, in
   parallel) → `oss_loader.cfg` handheld defaults if missing (`platform::DEFAULT_LOADER_CFG`) → every registry mod
   except `autoload` / `ennse_voice` (never a downgrade) → self-install to `~/.local/share/sotes-mod-loader/`, a menu
@@ -47,7 +49,7 @@ Recettear loader's launcher (`core/src/steam.rs`, `core/src/bgm.rs`, `gui/src/{p
   `gui/assets/make_art.py`; backup `shortcuts.vdf.oss-backup` once). `--registry URL|PATH` overrides the sources.
   Nothing is ever written under the game's `user/` (Steam Cloud).
   The 2012 edition gets only `dashboard` + `trainer` (`platform::CLASSIC_MODS`; the rest need the SE), its default
-  cfg without `aspect` / `fps`, and a note to pick Steam's 'Gamepad' controller layout (Steam's default sends WASD).
+  cfg without `aspect` / `fps`, and a note to set Steam's controller layout to Gamepad (Steam's default sends WASD).
   Rewrites of `oss_loader.cfg` keep its comments, layout and unknown keys (`KvFile::merge_into`).
 - **Game Mode** (`--gamemode`, or any gamescope session): Play English / Play Japanese (the SE: Steam asks which) /
   Play the 2012 edition — each `steam steam://rungameid/<appid>`, then the launcher closes; Play stock (parks
