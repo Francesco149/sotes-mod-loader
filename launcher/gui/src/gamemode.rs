@@ -326,7 +326,7 @@ impl App {
             }
         }
         if let Some(a) = &classic {
-            let r = row(ui, "▶  Play the 2012 edition", Some(&format!("with mods{back_on}")), se.is_none());
+            let r = row(ui, "▶  Play the 2012 edition", Some(&format!("with mods{back_on}  ·  {}", platform::CLASSIC_PAD_NOTE)), se.is_none());
             focus(&r);
             if r.clicked() {
                 play = Some((Some(a.clone()), "2012"));
@@ -476,7 +476,7 @@ impl App {
     fn sync_key(&self, file: fn(&GameDir) -> PathBuf, key: &str, val: Option<&str>, mods_file: bool) {
         let cur = self.game.as_ref().map(|g| g.root.clone());
         for (_, d) in self.game_dirs() {
-            if Some(&d.root) == cur.as_ref() {
+            if Some(&d.root) == cur.as_ref() || (!mods_file && platform::is_classic(&d) && platform::CLASSIC_NO_KEYS.contains(&key)) {
                 continue;
             }
             let p = file(&d);
@@ -544,8 +544,9 @@ impl App {
 
     fn gm_settings(&mut self, ui: &mut egui::Ui, focus_first: bool) {
         ui.label(egui::RichText::new("Settings — ◀ ▶ or A to change (applies at the next start)").size(20.0).color(TEXT));
-        if self.installed.iter().any(|m| m.id == "display") {
-            ui.label(egui::RichText::new("The Display Settings mod's own page (in the game's Options) wins over aspect / frame rate set there.").size(15.0).color(DIM));
+        // the display mod defers to oss_loader.cfg unless the player set its own rows
+        if self.mods_cfg.iter().any(|(k, v)| k.starts_with("display.") && !v.trim().is_empty()) {
+            ui.label(egui::RichText::new("Display Settings (the mod's page in the game's Options) has its own values set: those win over the rows here.").size(15.0).color(DIM));
         }
         ui.add_space(8.0);
         let lr = self.gm.as_mut().map(|g| std::mem::take(&mut g.lr)).unwrap_or(0);
@@ -556,8 +557,11 @@ impl App {
             self.bgm_have = Some(self.game.as_ref().and_then(platform::bgm_status)); // reads the game's DLLs: once
         }
         let bgm_have = self.bgm_have.flatten();
+        // aspect / fps do nothing on the 2012 edition: hidden when it is the only one
+        let dirs = self.game_dirs();
+        let only_classic = !dirs.is_empty() && dirs.iter().all(|(_, g)| platform::is_classic(g));
         egui::ScrollArea::vertical().show(ui, |ui| {
-            for (i, o) in OPTS.iter().enumerate() {
+            for (i, o) in OPTS.iter().filter(|o| !(only_classic && platform::CLASSIC_NO_KEYS.contains(&o.key))).enumerate() {
                 let cur = opt_get(o, &self.loader_cfg);
                 let at = o.values.iter().position(|(_, s)| *s == cur);
                 let shown = at.map(|a| o.values[a].0.to_owned()).unwrap_or_else(|| cur.clone());
@@ -716,6 +720,7 @@ impl App {
         }
         let mut bgm_dirs: Vec<(String, PathBuf)> = Vec::new();
         for (label, g) in dirs {
+            let classic = platform::is_classic(&g);
             // 1. loader + realver
             let src = platform::system_version_dll(Some(&g));
             let had_realver = g.realver_dll().is_file();
@@ -753,6 +758,7 @@ impl App {
             }
             // 4. default loader settings
             match platform::write_default_cfg(&g) {
+                Ok(true) if classic => say(&mut log, format!("✓ {label}: handheld settings (borderless, sharp scaling)")),
                 Ok(true) => say(&mut log, format!("✓ {label}: handheld settings (borderless, sharp scaling, 16:10, frame rate auto)")),
                 Ok(false) => {}
                 Err(e) => say(&mut log, format!("✗ {label}: oss_loader.cfg: {e:#}")),
@@ -760,7 +766,7 @@ impl App {
             // 5. default mods (never a downgrade)
             self.game_path = platform::path_str(&g.root);
             self.use_game_dir();
-            for id in &defaults {
+            for id in defaults.iter().filter(|id| !classic || platform::CLASSIC_MODS.contains(&id.as_str())) {
                 let have = self.manifest.get(id).map(|m| m.version.clone());
                 let latest = self.latest_available(id);
                 if let Some(h) = &have {
@@ -777,6 +783,9 @@ impl App {
                         _ => format!("✗ {label}: {id}: {}", self.status),
                     },
                 );
+            }
+            if classic {
+                say(&mut log, format!("! {}", platform::CLASSIC_PAD_NOTE));
             }
         }
         if let Some((_, g)) = self.game_dirs().first() {

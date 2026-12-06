@@ -126,8 +126,8 @@ impl KvFile {
     }
 
     /// Serialize as `oss_loader.cfg` — the loader's OWN flat settings.  Same `key = value` lines
-    /// config.c reads (it trims both sides).  A hand-edited file's comments are not preserved (the
-    /// loader treats an absent key as its default, so only the stored keys are written back).
+    /// config.c reads (it trims both sides).  A fresh file; [`write_oss_loader`](Self::write_oss_loader)
+    /// merges into an existing one instead.
     pub fn to_oss_loader_string(&self) -> String {
         let mut s = String::from(OSS_LOADER_HEADER);
         for (k, v) in &self.entries {
@@ -139,9 +139,64 @@ impl KvFile {
         s
     }
 
-    /// Write `oss_loader.cfg` (the loader's flat settings).
+    /// `oss_loader.cfg` rewritten over its current text: comment / blank / unparsed lines stay, each
+    /// stored key's line gets the new value (its `key = ` / `key=` spelling kept), a key no longer stored
+    /// is dropped (absent = the loader's default), keys not in the file yet are appended.  Empty
+    /// `existing` = a fresh file (the header + every key).
+    pub fn merge_into(&self, existing: &str) -> String {
+        if existing.trim().is_empty() {
+            return self.to_oss_loader_string();
+        }
+        let mut out = String::new();
+        let mut written: Vec<&str> = Vec::new();
+        for line in existing.lines() {
+            let t = line.trim();
+            let kv = (!t.starts_with('#') && !t.starts_with(';')).then(|| line.split_once('=')).flatten();
+            match kv {
+                Some((kpart, vpart)) => {
+                    let key = kpart.trim();
+                    match self.get(key) {
+                        Some(v) => {
+                            let lead = &vpart[..vpart.len() - vpart.trim_start().len()];
+                            out.push_str(kpart);
+                            out.push('=');
+                            out.push_str(lead);
+                            out.push_str(v);
+                            out.push('\n');
+                            if !written.contains(&key) {
+                                written.push(key);
+                            }
+                        }
+                        None => {} // removed: the loader's default applies
+                    }
+                }
+                None => {
+                    out.push_str(line);
+                    out.push('\n');
+                }
+            }
+        }
+        for (k, v) in &self.entries {
+            if !written.contains(&k.as_str()) {
+                out.push_str(k);
+                out.push_str(" = ");
+                out.push_str(v);
+                out.push('\n');
+            }
+        }
+        out
+    }
+
+    /// Write `oss_loader.cfg` (the loader's flat settings), keeping the file's comments and layout
+    /// ([`merge_into`](Self::merge_into)).
     pub fn write_oss_loader(&self, path: impl AsRef<Path>) -> std::io::Result<()> {
-        std::fs::write(path, self.to_oss_loader_string())
+        let path = path.as_ref();
+        let existing = match std::fs::read_to_string(path) {
+            Ok(t) => t,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+            Err(e) => return Err(e),
+        };
+        std::fs::write(path, self.merge_into(&existing))
     }
 }
 
@@ -158,6 +213,23 @@ fn atoi(s: &str) -> i64 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn loader_cfg_rewrite_keeps_comments_and_layout() {
+        let text = "# Steam Deck defaults (written by the launcher's setup; edit freely)\nddraw_takeover=1\nddraw_integer=0\n\n; mine\naspect = 16:10\nfps=auto\nhud=80\n";
+        let mut kv = KvFile::parse(text);
+        kv.set("ddraw_takeover", "2");
+        kv.set("aspect", "16:9");
+        kv.remove("fps");
+        kv.set("vsync", "0");
+        assert_eq!(
+            kv.merge_into(text),
+            "# Steam Deck defaults (written by the launcher's setup; edit freely)\nddraw_takeover=2\nddraw_integer=0\n\n; mine\naspect = 16:9\nhud=80\nvsync = 0\n"
+        );
+        assert_eq!(kv.merge_into(""), kv.to_oss_loader_string());
+        let unchanged = KvFile::parse(text);
+        assert_eq!(unchanged.merge_into(text), text);
+    }
+
     use super::*;
 
     #[test]
