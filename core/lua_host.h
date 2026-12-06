@@ -24,6 +24,7 @@ void lh_run_mod(const char *name, const char *dir, const char *init_lua_path);
 
 // Run a mod's first-time setup.lua in the mod's env (setup.c; loader thread).  1 = finished without error.
 int  lh_run_setup(const char *name, const char *dir, const char *setup_path, char *err, unsigned nerr);
+int  lh_steam_app_found(int appid, const char *dir, const char *marker, char *why, unsigned nwhy);   // [setup] needs_steam_app: 1 / 0 / -1 unknown
 
 struct lua_State;
 // Push a fresh sandbox env (globals fall through to _G) whose `mod` is a per-mod table for `name`.

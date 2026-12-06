@@ -32,6 +32,8 @@ loading (not the loader) — STEAMDECK.md "World map and room entry".
 **Round 4 (room entry, api 1.19):** `core/fastconv.c` replaces retail's 8 → 24-bit sheet converter bs_5b74f0 (67 % of
 the door stall) with a table loop, byte-identical (`sprite_fastconv=verify`: 0 mismatches / 205 sheets, EN + JP) → Deck
 door stall 201 / 245 → 110 / 127 ms.  The rest = page faults on retail's fresh buffers — STEAMDECK.md "Room entry, round 4".
+**No Recettear:** `[setup] needs_steam_app` (MOD-FORMAT "First-time setup") — the recettear mod stays off with no dialog
+when Recettear isn't installed (tested: wine with HOME / USER hiding every Steam library; the 6 other mods load).
 Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
 the Deck, battery unplugged, releases of nav / display 0.1.1 / the launcher).
 
