@@ -26,6 +26,9 @@ Launcher: Linux build + `--setup` + Game Mode screen + Steam shortcut (`launcher
 `tools/deck/` drives the Deck.  **Round 2 (smoothness):** `core/gdifast.c` (magic circles' wide-pen Arc / Polyline as
 spans into the DIB: Deck A/B, same fight: dips to 40 fps / 9.25 W → 57–60 fps / 7.26 W), launcher answered inside WM_INITDIALOG (no flash), nav's
 world map painted in 3 ms slices + cached (no title lag) — STEAMDECK.md "Combat, title and boot smoothness".
+**Round 3 (map / room entry, api 1.18):** `mod.gfx.text` mask cache, 24 / 16-bpp `fill` / `image` fast paths, per-frame
+VirtualQuery region cache for guarded reads → the world map holds 60 on the Deck; room-entry stalls = retail's sprite
+loading (not the loader) — STEAMDECK.md "World map and room entry".
 Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
 the Deck, battery unplugged, releases of nav / display 0.1.1 / the launcher).
 
