@@ -301,6 +301,9 @@ static void install_safepoint_hook(void) {   // runs on the MAIN thread (in the 
         const char *pi = config_mod_get("loader.ddraw_integer"), *pd = config_mod_get("loader.ui_dock");
         int integer = pi ? atoi(pi) != 0 : config_get_bool("ddraw_integer", 1);
         ddp_set_scaling(integer, pi ? integer : config_get_bool("ddraw_snap", 1), config_get_int("ddraw_window_scale", 1));
+        // ddraw_filter (sharp / pixel / smooth; the launcher writes it) over ddraw_integer; vsync (1 / 0)
+        if (!pi) ddp_set_filter(config_get_str("ddraw_filter", ""));
+        ddp_set_vsync(config_get_bool("vsync", 1));
         ddp_set_dock(pd ? atoi(pd) != 0 : config_get_bool("ui_dock", 0), config_get_int("ui_dock_width", 380));
     }
     ml_log("[exec] frame hook armed @ %p (flip, %s)%s", va, sym_edition_tag(), g_capture_on ? " — ddraw capture on" : "");

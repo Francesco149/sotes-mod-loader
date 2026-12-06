@@ -102,6 +102,15 @@ static int  g_last_w = 640, g_last_h = 480;   // the last presented frame's size
 static int  g_snap = 1;      // config ddraw_snap: windowed-takeover resizes snap to whole multiples of 640x480
 static int  g_winscale = 1;  // config ddraw_window_scale: the windowed takeover's starting size (x 640x480)
 extern "C" void ddp_set_takeover(int mode) { g_tk_mode = mode; }
+extern "C" void ddp_set_vsync(int on) { g_vsync = on != 0; }
+// oss_loader.cfg ddraw_filter (the launcher's Scaling row): pixel = whole multiples, sharp = sharp-bilinear fill,
+// smooth = bilinear.  "" = leave ddraw_integer's choice.  The display mod / UI checkbox still win (applied later).
+extern "C" void ddp_set_filter(const char *f) {
+    if (!f || !*f) return;
+    if (!_stricmp(f, "pixel")) { g_integer = 1; g_smooth = 0; g_snap = 1; }
+    else if (!_stricmp(f, "sharp")) { g_integer = 0; g_smooth = 0; }
+    else if (!_stricmp(f, "smooth")) { g_integer = 0; g_smooth = 1; }
+}
 static int  g_dock_w;        // the docked UI sidebar width on the right of the client (0 = none): the game fits LEFT of it
 static int  g_dock_cfg = 380;  // config ui_dock_width
 static int  g_pend_dock = -1, g_pend_int = -1;   // checkbox requests, applied at the start of the next present
