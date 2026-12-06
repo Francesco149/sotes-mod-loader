@@ -73,5 +73,26 @@ int main(void) {
         if (diff < best) { best = diff; bo = g_pl_o; boy = g_pl_oy; bd = g_pl_dr; printf("polyline ox=%.2f oy=%.2f dr=%+.2f: %ld of %ld stroke px differ (%.2f%%)\n", g_pl_o, g_pl_oy, g_pl_dr, diff, px, 100.0 * diff / px); }
     }
     printf("best polyline: ox=%.2f oy=%.2f dr=%+.2f\n", bo, boy, bd);
+
+    // timing, a frame with three circles: 36 wide Arcs + 36 wide 6-point pentagrams, GDI vs the direct spans
+    {
+        unsigned char *a; int sa; HDC d = mk(24, 1, &a, &sa);
+        int rads[4] = { 64, 76, 92, 96 }, wd[3] = { 15, 11, 7 };
+        HPEN pens[3]; for (int k = 0; k < 3; k++) pens[k] = CreatePen(PS_SOLID, wd[k], RGB(200, 100, 50));
+        POINT st[6]; for (int k = 0; k <= 5; k++) { double an = k * 4 * 3.14159265 / 5; st[k].x = (LONG)(160 + 90 * cos(an)); st[k].y = (LONG)(120 + 90 * sin(an)); }
+        LARGE_INTEGER f, t0, t1, t2; QueryPerformanceFrequency(&f);
+        QueryPerformanceCounter(&t0);
+        for (int it = 0; it < 50; it++) for (int c = 0; c < 3; c++) for (int k = 0; k < 3; k++) { SelectObject(d, pens[k]);
+            for (int r = 0; r < 4; r++) Arc(d, 160 - rads[r], 120 - rads[r], 160 + rads[r], 120 + rads[r], 0, 0, 0, 0);
+            for (int r = 0; r < 4; r++) Polyline(d, st, 6); }
+        QueryPerformanceCounter(&t1);
+        for (int it = 0; it < 50; it++) for (int c = 0; c < 3; c++) for (int k = 0; k < 3; k++) { SelectObject(d, pens[k]);
+            LOGPEN lp = { PS_SOLID, { wd[k], 0 }, RGB(200, 100, 50) };
+            for (int r = 0; r < 4; r++) { const shape *sh = shape_for(2 * rads[r], 2 * rads[r], wd[k]); fill_direct(d, sh, 160 - rads[r], 120 - rads[r], lp.lopnColor); }
+            for (int r = 0; r < 4; r++) polyline_direct(d, st, 6, &lp); }
+        QueryPerformanceCounter(&t2);
+        printf("per frame (3 circles: 36 wide Arcs + 36 wide pentagrams): GDI %.2f ms, direct %.2f ms\n",
+               (t1.QuadPart - t0.QuadPart) * 1000.0 / f.QuadPart / 50, (t2.QuadPart - t1.QuadPart) * 1000.0 / f.QuadPart / 50);
+    }
     return fails != 0;
 }

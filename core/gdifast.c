@@ -189,7 +189,9 @@ slow:
 // of diameter w) per segment.  A capsule is convex, so each scanline cuts it in one interval: the hull of the
 // intervals of its two end discs and its band.  Written as spans (overlaps rewrite the same colour).
 // Sampling (pixel centre offset, radius) tuned against Wine's own wide Polyline: core/test/gdifast_direct_test.c.
-static double g_pl_o = -0.5, g_pl_oy = 0.0, g_pl_dr = 0.25;   // best fit: 5.8 % of stroke px differ (Wine rounds its polygons)
+// Best fits (gdifast_direct_test): Wine x −0.5, r +0.25 → 5.8 % of stroke px differ (Wine rounds its polygons);
+// Windows GDI centres, r +0 → 1.7 %.  Wine's are the defaults; gdifast_early_init picks Windows' off Wine.
+static double g_pl_o = -0.5, g_pl_oy = 0.0, g_pl_dr = 0.25;
 // x87 floor / ceil / (int) flip the FPU control word (fldcw: a pipeline stall each) — measured hot on the Deck with
 // hundreds of short polylines a frame; this file is built with SSE2 math (Makefile) and rounds with these instead.
 static inline int ifloor(double v) { int i = (int)v; return i - (v < (double)i); }
@@ -259,6 +261,7 @@ void gdifast_early_init(void) {
     if (!on) { ml_log("[gdifast] off (gdi_fastarc=%s, wine=%d)", m, wine); return; }
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) { ml_log("[gdifast] MH_Initialize failed (%d)", s); return; }
+    if (!wine) { g_pl_o = 0.0; g_pl_oy = 0.0; g_pl_dr = 0.0; }
     HMODULE gdi = LoadLibraryA("gdi32.dll");
     int a = hook(gdi, "Arc", (void *)h_Arc, (void **)&o_Arc);
     int p = hook(gdi, "Polyline", (void *)h_Polyline, (void **)&o_Polyline);
