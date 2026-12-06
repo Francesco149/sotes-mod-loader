@@ -15,7 +15,9 @@ package-manager style from git-repo sources.
 
 ## Showcase
 
-https://github.com/user-attachments/assets/eb3fa67b-0eb0-4583-a0c3-c4c67fc1c12d
+**Video:** [watch in HQ](https://www.youtube.com/watch?v=RkYGN2jJYSY)
+
+https://github.com/user-attachments/assets/ae8ba6c9-d724-44a8-abe4-042908760cf8
 
 See what mods built on this loader look like — new rooms, characters, portraits, monsters and a whole
 shop-keeping side game, with screenshots and notes on how each piece is injected:
