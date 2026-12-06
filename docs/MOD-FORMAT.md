@@ -582,6 +582,8 @@ mod.gfx.info() -> {
   arc_direct, arc_fast, arc_slow, polyline_direct, polyline_slow,   -- gdifast (Wine): wide-pen Arc / Polyline calls
                                    --   drawn as spans / via FillRgn / left to GDI (1-px pens, other DCs)
   text_cached, text_rendered,      -- (1.18) mod.gfx.text calls served from its cache / rendered by GDI into it
+  conv_fast, conv_slow, conv_px, conv_ms, conv_bad,   -- (1.19) sprite_fastconv: sprite sheets converted 8 → 24 bit by
+                                   --   the table loop / left to retail, their pixels, ms spent, verify mismatches
   client_w, client_h, present_fps, monitor = {w, h, hz},
   interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
   cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) the keys oss_loader.cfg sets: a mod's

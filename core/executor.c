@@ -1,5 +1,6 @@
 // core/executor.c — the main-thread executor (P2).  See executor.h.
 
+#include "fastconv.h"
 #include "executor.h"
 #include "profile.h"
 #include "mem.h"
@@ -445,6 +446,7 @@ int exec_bootstrap(void) {
         if (!g_hwnd) Sleep(25);
     }
     if (sym_init() < 0) { ml_log("[exec] edition not confirmed — executor not armed"); return 0; }
+    fastconv_init();   // room-entry sprite decode: the 8 → 24-bit converter as a table loop (core/fastconv.c)
     g_orig_wndproc = (WNDPROC)SetWindowLongPtrA(g_hwnd, GWLP_WNDPROC, (LONG_PTR)boot_wndproc);
     if (!g_orig_wndproc) { ml_log("[exec] window subclass failed — fallback"); return 0; }
     ml_log("[exec] game window %p subclassed — posting bootstrap to the main thread", (void *)g_hwnd);
