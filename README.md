@@ -72,7 +72,7 @@ nix develop --command make -C core        # -> build/version.dll
 ## Install
 
 **Players:** the [latest release](https://github.com/Francesco149/sotes-mod-loader/releases/latest) —
-Windows: `sotes-mod-loader-<version>.zip` (unzip anywhere, run `sotes-launcher.exe`: Browse → install mods, Launch →
+Windows: `sotes-mod-loader.zip` (= `sotes-mod-loader-<version>.zip`; unzip anywhere, run `sotes-launcher.exe`: Browse → install mods, Launch →
 Launch game); Steam Deck / Linux: `FortuneSummonersModLauncher` (double-click in Desktop Mode → *Install Fortune
 Summoners Mods*).  Step by step with pictures: the [website](https://francesco149.github.io/sotes-mod-loader/).
 Release build: `tools/release.py` (both downloads; `--smoke --game DIR --registry URL --install ID --proxy --launch`

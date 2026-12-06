@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """release.py — the player's downloads (same shape as the Recettear loader's):
-build/dist/sotes-mod-loader-<version>.zip (Windows) and build/dist/FortuneSummonersModLauncher (Linux / Steam Deck:
+build/dist/sotes-mod-loader-<version>.zip (Windows) + the same zip as build/dist/sotes-mod-loader.zip (a stable name: the
+website links releases/latest/download/sotes-mod-loader.zip, which a versioned name would break at every release until
+the site redeploys) and build/dist/FortuneSummonersModLauncher (Linux / Steam Deck:
 one file, the loader DLL embedded; upload it as its own release asset so
 https://github.com/Francesco149/sotes-mod-loader/releases/latest/download/FortuneSummonersModLauncher works).
 
@@ -93,6 +95,8 @@ def main():
             for f in sorted(fs):
                 p = os.path.join(d, f); zf.write(p, os.path.join(name, os.path.relpath(p, out)))
     print(f"{z}: {os.path.getsize(z) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(z, 'rb').read()).hexdigest()}")
+    stable = os.path.join(ROOT, "build", "dist", "sotes-mod-loader.zip")   # upload both (see the docstring)
+    shutil.copy(z, stable)
     lin = os.path.join(ROOT, "build", "dist", "FortuneSummonersModLauncher")
     shutil.copy(LINUX, lin); os.chmod(lin, 0o755)
     if open(DLL, "rb").read() not in open(lin, "rb").read():
@@ -100,6 +104,7 @@ def main():
     if open(DLL, "rb").read() in open(EXE, "rb").read():
         print("note: sotes-launcher.exe embeds the DLL too (fine; it prefers the embedded copy)")
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
+    print(f"release: gh release create v{ver} {z} {stable} {lin} -t 'SotES Mod Loader {ver}' -F NOTES.md --latest")
 
 
 if __name__ == "__main__":
