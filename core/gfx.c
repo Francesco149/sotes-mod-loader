@@ -982,6 +982,7 @@ int ddp_lua_info(struct lua_State *L);      // fills the presenter fields into t
 int ddp_lua_apply(struct lua_State *L, int idx, char *msg, int msgn);   // applies presenter keys; 1 ok
 int ddp_lua_monitor(struct lua_State *L);
 
+static long g_tc_hits, g_tc_miss;           // mod.gfx.text's cache (below)
 static int l_info(lua_State *L) {
     lua_newtable(L);
     lua_pushstring(L, g_aspect); lua_setfield(L, -2, "aspect");
@@ -994,7 +995,8 @@ static int l_info(lua_State *L) {
       lua_pushnumber(L, (double)di); lua_setfield(L, -2, "arc_direct");
       long pd = 0, ps = 0; gdifast_polyline_counts(&pd, &ps);
       lua_pushnumber(L, (double)pd); lua_setfield(L, -2, "polyline_direct"); lua_pushnumber(L, (double)ps); lua_setfield(L, -2, "polyline_slow");
-      lua_pushnumber(L, (double)fa); lua_setfield(L, -2, "arc_fast"); lua_pushnumber(L, (double)sl); lua_setfield(L, -2, "arc_slow"); }
+      lua_pushnumber(L, (double)fa); lua_setfield(L, -2, "arc_fast"); lua_pushnumber(L, (double)sl); lua_setfield(L, -2, "arc_slow");
+      lua_pushnumber(L, (double)g_tc_hits); lua_setfield(L, -2, "text_cached"); lua_pushnumber(L, (double)g_tc_miss); lua_setfield(L, -2, "text_rendered"); }
     lua_newtable(L);
     lua_pushinteger(L, g_stats_remap); lua_setfield(L, -2, "remapped");
     lua_pushinteger(L, g_stats_stretch); lua_setfield(L, -2, "stretched");
@@ -1183,6 +1185,28 @@ static inline void blend(const bbl_t *b, uint8_t *q, int r, int g, int bl, int a
     }
     px_put(b, q, ch_put(b, r, 0) | ch_put(b, g, 1) | ch_put(b, bl, 2));
 }
+// r5g6b5 (a 16-bpp back buffer): the same channel expansion / rounding as ch_get / blend / ch_put, specialised
+static inline int is565(const bbl_t *b) {
+    return b->bypp == 2 && b->sh[0] == 11 && b->bits[0] == 5 && b->sh[1] == 5 && b->bits[1] == 6 && b->sh[2] == 0 && b->bits[2] == 5;
+}
+static inline uint16_t pack565(int r, int g, int b) { return (uint16_t)((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)); }
+static inline uint16_t blend565(uint16_t o, int r, int g, int bl, int a) {
+    int orr = (o >> 11) & 31, og = (o >> 5) & 63, ob = o & 31;
+    orr = orr << 3 | orr >> 2; og = og << 2 | og >> 4; ob = ob << 3 | ob >> 2;
+    r = (r * a + orr * (255 - a) + 127) / 255;
+    g = (g * a + og * (255 - a) + 127) / 255;
+    bl = (bl * a + ob * (255 - a) + 127) / 255;
+    return pack565(r, g, bl);
+}
+// b8g8r8 (24 bpp: the SE back buffer, wine + the Deck): blend()'s arithmetic on bytes (full view image 2.4 -> 0.9 ms, Deck)
+static inline int is888(const bbl_t *b) {
+    return b->bypp == 3 && b->sh[0] == 16 && b->bits[0] == 8 && b->sh[1] == 8 && b->bits[1] == 8 && b->sh[2] == 0 && b->bits[2] == 8;
+}
+static inline void blend888(uint8_t *q, int r, int g, int bl, int a) {
+    q[0] = (uint8_t)((bl * a + q[0] * (255 - a) + 127) / 255);
+    q[1] = (uint8_t)((g * a + q[1] * (255 - a) + 127) / 255);
+    q[2] = (uint8_t)((r * a + q[2] * (255 - a) + 127) / 255);
+}
 // mod.gfx.fill(x, y, w, h, r, g, b[, a = 255]) -> true | nil, why
 static int l_fill(lua_State *L) {
     if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
@@ -1191,6 +1215,20 @@ static int l_fill(lua_State *L) {
     bbl_t b;
     if (!bb_lock(&b)) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
     int x0 = x < 0 ? 0 : x, y0 = y < 0 ? 0 : y, x1 = x + w > b.w ? b.w : x + w, y1 = y + h > b.h ? b.h : y + h;
+    if (is565(&b) && a > 0) {                  // 16 bpp: same arithmetic as blend(), unrolled
+        uint16_t sp = pack565(r, g, bl);
+        for (int yy = y0; yy < y1; yy++) {
+            uint16_t *q = (uint16_t *)(b.p + (size_t)yy * b.pitch) + x0;
+            if (a >= 255) for (int xx = x0; xx < x1; xx++) q[xx - x0] = sp;
+            else for (int xx = x0; xx < x1; xx++) q[xx - x0] = blend565(q[xx - x0], r, g, bl, a);
+        }
+    } else if (is888(&b) && a > 0) {
+        for (int yy = y0; yy < y1; yy++) {
+            uint8_t *q = b.p + (size_t)yy * b.pitch + (size_t)x0 * 3;
+            if (a >= 255) for (int xx = x0; xx < x1; xx++, q += 3) { q[0] = (uint8_t)bl; q[1] = (uint8_t)g; q[2] = (uint8_t)r; }
+            else for (int xx = x0; xx < x1; xx++, q += 3) blend888(q, r, g, bl, a);
+        }
+    } else
     for (int yy = y0; yy < y1; yy++) {
         uint8_t *q = b.p + (size_t)yy * b.pitch + (size_t)x0 * b.bypp;
         for (int xx = x0; xx < x1; xx++, q += b.bypp) blend(&b, q, r, g, bl, a);
@@ -1223,6 +1261,33 @@ static int l_image(lua_State *L) {
     if (sy + shh > ih) shh = ih - sy;
     bbl_t b;
     if (!bb_lock(&b)) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+    int i0 = x < 0 ? -x : 0, i1 = x + sw > b.w ? b.w - x : sw;
+    if (is565(&b)) {                           // 16 bpp: opaque texels packed directly, the rest as blend()
+        for (int j = 0; j < shh; j++) {
+            int yy = y + j; if (yy < 0 || yy >= b.h) continue;
+            const uint8_t *s = px + ((size_t)(sy + j) * iw + sx + i0) * 4;
+            uint16_t *q = (uint16_t *)(b.p + (size_t)yy * b.pitch);
+            for (int i = i0; i < i1; i++, s += 4) {
+                int a = s[3]; if (!a) continue;
+                if (ga != 255) a = a * ga / 255;
+                if (a >= 255) q[x + i] = pack565(s[0], s[1], s[2]);
+                else if (a > 0) q[x + i] = blend565(q[x + i], s[0], s[1], s[2], a);
+            }
+        }
+    } else if (is888(&b)) {
+        for (int j = 0; j < shh; j++) {
+            int yy = y + j; if (yy < 0 || yy >= b.h) continue;
+            const uint8_t *s = px + ((size_t)(sy + j) * iw + sx + i0) * 4;
+            uint8_t *row = b.p + (size_t)yy * b.pitch;
+            for (int i = i0; i < i1; i++, s += 4) {
+                int a = s[3]; if (!a) continue;
+                if (ga != 255) a = a * ga / 255;
+                uint8_t *q = row + (size_t)(x + i) * 3;
+                if (a >= 255) { q[0] = s[2]; q[1] = s[1]; q[2] = s[0]; }
+                else if (a > 0) blend888(q, s[0], s[1], s[2], a);
+            }
+        }
+    } else
     for (int j = 0; j < shh; j++) {
         int yy = y + j; if (yy < 0 || yy >= b.h) continue;
         const uint8_t *s = px + ((size_t)(sy + j) * iw + sx) * 4;
@@ -1236,14 +1301,129 @@ static int l_image(lua_State *L) {
     lua_pushboolean(L, 1);
     return 1;
 }
-// mod.gfx.text(x, y, str[, {r=, g=, b=, size=14, face="Tahoma", bold=true, outline=true, align="left"|"center"|"right"}])
-//   -> width | nil, why       GDI text on the back buffer (the edition's ANSI code page); size = cell height in px
-static HFONT g_font; static int g_font_size, g_font_bold; static char g_font_face[32];
+// mod.gfx.text(x, y, str[, {r=, g=, b=, size=14, face="Tahoma", bold=true, outline=true, align="left"|"center"|"right",
+//   measure=false, cache=true}]) -> width, height | nil, why     GDI text (the edition's ANSI code page); size = cell
+//   height in px.  Each (face, size, bold, string) is rendered by GDI ONCE, non-antialiased, into a private DIB and kept
+//   as a 1-bit mask; a draw stamps the mask (outline = the mask's 8-neighbour dilation = the 8 offset TextOuts) — the
+//   same pixels as TextOut on the back buffer without a GDI call per frame (Wine: ~0.1 ms per string, ~0.25 outlined,
+//   on the Deck).  cache=false = the direct GDI path (A/B).
+#define TC_SETS 128
+#define TC_WAYS 4
+typedef struct {
+    uint32_t hash, used; int size, bold, n, aa; char face[32]; char *str;
+    int cx, cy;                       // GetTextExtentPoint32A
+    int ox, oy, w, h; uint8_t *m;     // ink bbox relative to TextOut's (x, y); w*h bytes, 1 = ink
+    int dw, dh; uint8_t *d;           // the outline dilation (w+2 x h+2, origin ox-1, oy-1), made on first use
+} tc_ent;
+static tc_ent g_tc[TC_SETS][TC_WAYS];
+static uint32_t g_tc_clock;
+static struct { HFONT f; int size, bold; char face[32]; uint32_t used; } g_fonts[16];
+static HFONT font_get(const char *face, int size, int bold) {
+    int lru = 0;
+    for (int k = 0; k < 16; k++) {
+        if (g_fonts[k].f && g_fonts[k].size == size && g_fonts[k].bold == bold && !strncmp(g_fonts[k].face, face, sizeof g_fonts[k].face - 1)) {
+            g_fonts[k].used = ++g_tc_clock; return g_fonts[k].f;
+        }
+        if (g_fonts[k].used < g_fonts[lru].used) lru = k;
+    }
+    if (g_fonts[lru].f) DeleteObject(g_fonts[lru].f);
+    g_fonts[lru].f = CreateFontA(-size, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+                                 CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, face);
+    g_fonts[lru].size = size; g_fonts[lru].bold = bold; g_fonts[lru].used = ++g_tc_clock;
+    snprintf(g_fonts[lru].face, sizeof g_fonts[lru].face, "%s", face);
+    return g_fonts[lru].f;
+}
+static uint32_t fnv(uint32_t h, const void *p, size_t n) { const uint8_t *b = p; while (n--) { h ^= *b++; h *= 16777619u; } return h; }
+static void tc_free(tc_ent *e) { free(e->str); free(e->m); free(e->d); memset(e, 0, sizeof *e); }
+// render str once: white on black in a 32-bpp top-down DIB with a margin (overhangs), ink = any non-black pixel
+static int tc_render(tc_ent *e, HFONT f, const char *str, int n) {
+    static HDC mdc;
+    if (!mdc && !(mdc = CreateCompatibleDC(NULL))) return 0;
+    HGDIOBJ of = SelectObject(mdc, f);
+    SIZE ext = {0, 0}; GetTextExtentPoint32A(mdc, str, n, &ext);
+    e->cx = ext.cx; e->cy = ext.cy;
+    int pad = e->size / 2 + 4, W = ext.cx + 2 * pad, H = ext.cy + 2 * pad;
+    if (n == 0 || ext.cx <= 0 || W > 8192 || H > 2048) { SelectObject(mdc, of); return 1; }   // nothing to stamp
+    BITMAPINFO bi; memset(&bi, 0, sizeof bi);
+    bi.bmiHeader.biSize = sizeof bi.bmiHeader; bi.bmiHeader.biWidth = W; bi.bmiHeader.biHeight = -H;
+    bi.bmiHeader.biPlanes = 1; bi.bmiHeader.biBitCount = 32; bi.bmiHeader.biCompression = BI_RGB;
+    void *bits = NULL;
+    HBITMAP bm = CreateDIBSection(mdc, &bi, DIB_RGB_COLORS, &bits, NULL, 0);
+    if (!bm || !bits) { if (bm) DeleteObject(bm); SelectObject(mdc, of); return 0; }
+    HGDIOBJ ob = SelectObject(mdc, bm);
+    memset(bits, 0, (size_t)W * H * 4);
+    SetBkMode(mdc, TRANSPARENT); SetTextColor(mdc, RGB(255, 255, 255)); SetTextAlign(mdc, TA_LEFT | TA_TOP);
+    TextOutA_t out = o_TextOutA ? o_TextOutA : TextOutA;
+    out(mdc, pad, pad, str, n);
+    GdiFlush();
+    const uint32_t *px = bits;
+    int x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (int yy = 0; yy < H; yy++) for (int xx = 0; xx < W; xx++) if (px[(size_t)yy * W + xx] & 0xffffff) {
+        if ((px[(size_t)yy * W + xx] & 0xffffff) != 0xffffff) e->aa = 1;      // antialiased anyway: GDI draws it
+        if (xx < x0) x0 = xx;
+        if (xx > x1) x1 = xx;
+        if (yy < y0) y0 = yy;
+        if (yy > y1) y1 = yy;
+    }
+    int ok = 1;
+    if (x1 >= 0) {
+        e->ox = x0 - pad; e->oy = y0 - pad; e->w = x1 - x0 + 1; e->h = y1 - y0 + 1;
+        if (!(e->m = malloc((size_t)e->w * e->h))) ok = 0;
+        else for (int yy = 0; yy < e->h; yy++) for (int xx = 0; xx < e->w; xx++)
+            e->m[(size_t)yy * e->w + xx] = (px[(size_t)(y0 + yy) * W + x0 + xx] & 0xffffff) != 0;
+    }
+    SelectObject(mdc, ob); DeleteObject(bm); SelectObject(mdc, of);
+    return ok;
+}
+static tc_ent *tc_get(const char *face, int size, int bold, const char *str, int n) {
+    uint32_t h = fnv(2166136261u, face, strlen(face));
+    h = fnv(h, &size, sizeof size); h = fnv(h, &bold, sizeof bold); h = fnv(h, str, (size_t)n);
+    tc_ent *set = g_tc[h % TC_SETS], *v = &set[0];
+    for (int k = 0; k < TC_WAYS; k++) {
+        tc_ent *e = &set[k];
+        if (e->str && e->hash == h && e->size == size && e->bold == bold && e->n == n && !memcmp(e->str, str, (size_t)n) && !strcmp(e->face, face)) {
+            e->used = ++g_tc_clock; g_tc_hits++; return e;
+        }
+        if (!e->str) { v = e; break; }
+        if (e->used < v->used) v = e;
+    }
+    tc_free(v);
+    v->hash = h; v->size = size; v->bold = bold; v->n = n; snprintf(v->face, sizeof v->face, "%s", face);
+    v->str = malloc((size_t)n + 1);
+    HFONT f = font_get(face, size, bold);
+    if (!v->str || !f) { tc_free(v); return NULL; }
+    memcpy(v->str, str, (size_t)n); v->str[n] = 0;
+    if (!tc_render(v, f, str, n)) { tc_free(v); return NULL; }
+    v->used = ++g_tc_clock; g_tc_miss++;
+    return v;
+}
+static int tc_dilate(tc_ent *e) {
+    if (e->d || !e->m) return e->d != NULL;
+    e->dw = e->w + 2; e->dh = e->h + 2;
+    if (!(e->d = calloc((size_t)e->dw * e->dh, 1))) return 0;
+    for (int yy = 0; yy < e->h; yy++) for (int xx = 0; xx < e->w; xx++) if (e->m[(size_t)yy * e->w + xx])
+        for (int dy = 0; dy < 3; dy++) memset(e->d + (size_t)(yy + dy) * e->dw + xx, 1, 3);
+    return 1;
+}
+static void stamp(const bbl_t *b, const uint8_t *m, int mw, int mh, int x, int y, uint32_t pix) {
+    for (int j = 0; j < mh; j++) {
+        int yy = y + j; if (yy < 0 || yy >= b->h) continue;
+        uint8_t *row = b->p + (size_t)yy * b->pitch;
+        const uint8_t *mr = m + (size_t)j * mw;
+        int i0 = x < 0 ? -x : 0, i1 = x + mw > b->w ? b->w - x : mw;
+        if (b->bypp == 2) { uint16_t *q = (uint16_t *)row; for (int i = i0; i < i1; i++) if (mr[i]) q[x + i] = (uint16_t)pix; }
+        else if (b->bypp == 3) {
+            uint8_t c0 = (uint8_t)pix, c1 = (uint8_t)(pix >> 8), c2 = (uint8_t)(pix >> 16);
+            for (int i = i0; i < i1; i++) if (mr[i]) { uint8_t *q = row + (size_t)(x + i) * 3; q[0] = c0; q[1] = c1; q[2] = c2; }
+        }
+        else for (int i = i0; i < i1; i++) if (mr[i]) px_put(b, row + (size_t)(x + i) * b->bypp, pix);
+    }
+}
 static int l_text(lua_State *L) {
     if (!on_engine()) { lua_pushnil(L); lua_pushstring(L, "engine thread only"); return 2; }
     int x = (int)luaL_checkinteger(L, 1), y = (int)luaL_checkinteger(L, 2);
     size_t n; const char *str = luaL_checklstring(L, 3, &n);
-    int r = 255, g = 255, bl = 255, size = 14, bold = 1, outline = 1, align = 0, measure = 0;
+    int r = 255, g = 255, bl = 255, size = 14, bold = 1, outline = 1, align = 0, measure = 0, cache = 1;
     const char *face = "Tahoma";
     if (lua_istable(L, 4)) {
         lua_getfield(L, 4, "r"); if (lua_isnumber(L, -1)) r = (int)lua_tointeger(L, -1); lua_pop(L, 1);
@@ -1253,23 +1433,37 @@ static int l_text(lua_State *L) {
         lua_getfield(L, 4, "bold"); if (!lua_isnil(L, -1)) bold = lua_toboolean(L, -1); lua_pop(L, 1);
         lua_getfield(L, 4, "outline"); if (!lua_isnil(L, -1)) outline = lua_toboolean(L, -1); lua_pop(L, 1);
         lua_getfield(L, 4, "measure"); if (!lua_isnil(L, -1)) measure = lua_toboolean(L, -1); lua_pop(L, 1);
+        lua_getfield(L, 4, "cache"); if (!lua_isnil(L, -1)) cache = lua_toboolean(L, -1); lua_pop(L, 1);
         lua_getfield(L, 4, "face"); if (lua_isstring(L, -1)) face = lua_tostring(L, -1); lua_pop(L, 1);
         lua_getfield(L, 4, "align");
         if (lua_isstring(L, -1)) { const char *a = lua_tostring(L, -1); align = a[0] == 'c' ? 1 : a[0] == 'r' ? 2 : 0; }
         lua_pop(L, 1);
     }
+    r &= 255; g &= 255; bl &= 255;
+    if (cache && n < 4096) {
+        tc_ent *e = tc_get(face, size, bold, str, (int)n);
+        if (e && !(e->aa && !measure)) {
+            if (!measure && e->m) {
+                bbl_t b;
+                if (!bb_lock(&b)) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
+                int tx = align == 1 ? x - e->cx / 2 : align == 2 ? x - e->cx : x;
+                if (outline && tc_dilate(e))
+                    stamp(&b, e->d, e->dw, e->dh, tx + e->ox - 1, y + e->oy - 1, ch_put(&b, 16, 0) | ch_put(&b, 12, 1) | ch_put(&b, 8, 2));
+                stamp(&b, e->m, e->w, e->h, tx + e->ox, y + e->oy, ch_put(&b, r, 0) | ch_put(&b, g, 1) | ch_put(&b, bl, 2));
+                bb_unlock();
+            }
+            lua_pushinteger(L, e->cx);
+            lua_pushinteger(L, e->cy);
+            return 2;
+        }
+    }
     refresh_bb();
     if (!g_bb) { lua_pushnil(L); lua_pushstring(L, "no back buffer"); return 2; }
-    if (!g_font || g_font_size != size || g_font_bold != bold || strncmp(g_font_face, face, sizeof g_font_face - 1)) {
-        if (g_font) DeleteObject(g_font);
-        g_font = CreateFontA(-size, 0, 0, 0, bold ? FW_BOLD : FW_NORMAL, 0, 0, 0, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
-                             CLIP_DEFAULT_PRECIS, NONANTIALIASED_QUALITY, DEFAULT_PITCH, face);
-        g_font_size = size; g_font_bold = bold; snprintf(g_font_face, sizeof g_font_face, "%s", face);
-    }
+    HFONT font = font_get(face, size, bold);
     HDC dc = NULL;
     HRESULT hr = o_GetDC ? o_GetDC(g_bb, &dc) : g_bb->lpVtbl->GetDC(g_bb, &dc);
     if (FAILED(hr) || !dc) { lua_pushnil(L); lua_pushstring(L, "GetDC failed"); return 2; }
-    HGDIOBJ old = SelectObject(dc, g_font);
+    HGDIOBJ old = SelectObject(dc, font);
     SIZE ext = {0, 0}; GetTextExtentPoint32A(dc, str, (int)n, &ext);
     if (!measure) {
         TextOutA_t out = o_TextOutA ? o_TextOutA : TextOutA;

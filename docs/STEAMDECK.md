@@ -107,6 +107,40 @@ text (`ExtTextOutW` ~7 %) and the game itself.
   (~7 % of the main thread), the loader's own present (`convert_to_rgba` + `ddp_on_present`, a CPU 24→32 bpp copy per
   frame: the top item on static screens), LuaJIT runs with the JIT compiled out (`LUAJIT_DISABLE_JIT`).
 
+### World map and room entry (2026-12-06, round 3)
+Owner's report (the showcase clip, MangoHud): 53 fps while the world map is up, 41 → 51 fps going through the door to
+the harpies from the Weathervane Tower save (room 410210 → 410190).  Measured with the loader's own trace
+(`mod.gfx.trace().renders`: present-paced render starts; a missed vblank = cumulative drift past n × 16.67 ms) + `perf`
+sliced to the stall (Wine's QPC and perf share CLOCK_MONOTONIC).
+
+| | before | after |
+|---|---|---|
+| world map up (10 s) | ~8 % of frames late, max 34–49 ms | 60: p99 17.2 ms; first open after boot absorbed by the present queue |
+| nav map frame, engine-thread primitives | full-view `gfx.image` 2.4 ms, `gfx.text` 0.1 / 0.25 ms (outlined), measure 0.075 ms × ~45 labels | 0.88 ms, ~0.004 ms, 0.001 ms |
+| guarded reads (`mem_readable`) | ~726 VirtualQuery syscalls a frame (~7 % of a fight's engine-thread samples) | 43 a frame (the rest from the region cache) |
+| fight after the room is up (5 runs) | 0–1 missed vblanks | 0 missed |
+| the door itself | 300–500 ms stall + ~100 ms at +0.6 s | same: the game's own loading (below) |
+
+- **Mod text** (`mod.gfx.text`): every call was a surface GetDC + up to 9 TextOuts + a CreateFont whenever size / face
+  changed (nav alternates 11 / 12 / 13 / 18).  Now each (face, size, bold, string) is rendered by GDI once into a
+  private DIB, kept as a mask (outline = its 8-neighbour dilation), stamped afterwards: 0 differing pixels against the
+  GDI path (3589 ink px incl. outlines, wine).  **`gfx.fill` / `gfx.image`**: the SE back buffer is **24 bpp** (b8g8r8);
+  fast paths for 24 and 16 bpp with blend()'s exact arithmetic (565 checked exhaustively vs the generic path).
+- **`mem_readable` / `mem_writable`** (`core/mem.c`): while the executor runs the frame's jobs / on_frame / UI snapshot
+  (no game code in between), the engine thread reuses the regions VirtualQuery returned (16 slots, reset per scope and
+  after `mem.patch`).  Typed hooks inside game code and other threads still ask the OS.
+- **The game's own text is antialiased under Wine** (its CreateFontIndirectA fonts, default quality → Wine's grayscale
+  AA): retail TextOutA's one glyph at a time (port `text-glyph-pipeline.md`), ~12 % of a fight's engine thread (floor()
+  inside NtGdiExtTextOutW, GetTextExtentEx / GetTextMetrics / SelectFont per glyph).  A per-glyph mask cache was built
+  and dropped: every glyph came out AA (0 of 467k eligible), and reproducing Wine's AA blend is Wine-version-specific.
+  Open option (owner's call — changes the look): crisp (non-AA) game fonts, which would make that cache exact.
+- **The room-entry stall is retail's synchronous sprite loading** (port `frame_load.c`): the frame cut's per-cell trim
+  boxes (SE 0x5df270 = enold 0x5b6f80), the 24 / 32-bit depth converter (SE 0x5df7e0 = enold 0x5b74f0), one DirectDraw
+  surface per cell (wined3d 14 %), fresh-page faults (kernel 16 %); the loader is ~6 %.  Same with the old loader
+  (283 / 393 ms vs 337–507 ms, run-to-run).  The ~100 ms hitch ~0.6 s later: the loader's whole frame work peaks at
+  20 ms there (nav's new-room minimap: interpreted `img:set` per pixel), the rest is the game.  Loader profile
+  (`profile=1`): ~0.9 ms a frame on average (mods + UI snapshot).
+
 ### Recommended settings
 - **Smoothest (default):** the launcher's defaults — borderless, sharp, 16:10, frame rate auto, vsync on, 60 Hz, no
   frame limit, TDP untouched.  The game logic stays at its 62.5 ticks/s; every vblank shows a blended frame.

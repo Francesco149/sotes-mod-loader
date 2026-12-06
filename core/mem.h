@@ -17,7 +17,10 @@ struct lua_State;
 // ── never-fault guards (VirtualQuery) ────────────────────────────────────────
 int mem_readable(const void *p, size_t n);   // 1 iff [p, p+n) is committed + readable
 int mem_writable(const void *p, size_t n);   // 1 iff [p, p+n) is committed + writable
-int mem_rd32(const void *p, uint32_t *out);   // guarded 4-byte read (0 = unreadable)
+int mem_rd32(const void *p, uint32_t *out);
+void mem_cache_flush(void);                   // forget the engine thread's per-frame region cache (after a VirtualProtect)
+void mem_cache_counts(long *queries, long *hits);
+void mem_cache_scope(int on);                 // executor: 1 = the frame's callbacks start (engine thread), 0 = done   // guarded 4-byte read (0 = unreadable)
 
 // ── module base / ASLR reloc ─────────────────────────────────────────────────
 void      mem_init(void);            // compute the host module's base + PE ImageBase + delta

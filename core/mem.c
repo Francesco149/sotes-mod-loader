@@ -6,6 +6,7 @@
 
 #include "mem.h"
 #include "loader_internal.h"
+#include "executor.h"
 
 #include <string.h>
 
@@ -13,23 +14,54 @@
 #include "lauxlib.h"
 
 // ── never-fault guards ───────────────────────────────────────────────────────
-int mem_readable(const void *p, size_t n) {
+// VirtualQuery is a syscall under Wine (NtQueryVirtualMemory + the server's uninterruptible section: ~7 % of the
+// Deck's engine-thread samples in a fight, from the bindings' and mods' guarded reads).  While the executor runs the
+// frame's jobs / on_frame callbacks / UI snapshot (mem_cache_scope: no game code runs in between unless a mod calls
+// it), the engine thread keeps the regions it was answered: same answers, one query per region per scope.  Other
+// threads, and anything outside the scope (typed hooks inside game code), always ask.
+#define RC_N 16
+static struct { uintptr_t lo, hi; DWORD state, prot; uint32_t gen; } g_rc[RC_N];
+static unsigned g_rc_next;
+static uint32_t g_rc_gen = 1;               // bumped per scope and by mem_cache_flush (a patch changed a protection)
+static int g_rc_on;
+static long g_vq_calls, g_vq_hits;
+static int region(const void *p, uintptr_t *hi, DWORD *state, DWORD *prot) {
     MEMORY_BASIC_INFORMATION mbi;
-    if (!p || VirtualQuery(p, &mbi, sizeof mbi) == 0) return 0;
-    if (mbi.State != MEM_COMMIT) return 0;
-    DWORD prot = mbi.Protect & 0xff;
-    if (prot == PAGE_NOACCESS || (mbi.Protect & PAGE_GUARD)) return 0;
-    uintptr_t end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+    uint32_t tid = exec_main_tid(), fr = g_rc_gen;
+    int cache = g_rc_on && tid && GetCurrentThreadId() == tid;
+    if (cache) {
+        for (int i = 0; i < RC_N; i++)
+            if (g_rc[i].gen == fr && (uintptr_t)p >= g_rc[i].lo && (uintptr_t)p < g_rc[i].hi) {
+                g_vq_hits++; *hi = g_rc[i].hi; *state = g_rc[i].state; *prot = g_rc[i].prot; return 1;
+            }
+    }
+    g_vq_calls++;
+    if (VirtualQuery(p, &mbi, sizeof mbi) == 0) return 0;
+    *hi = (uintptr_t)mbi.BaseAddress + mbi.RegionSize; *state = mbi.State; *prot = mbi.Protect;
+    if (cache) {
+        unsigned k = g_rc_next++ % RC_N;
+        g_rc[k].lo = (uintptr_t)mbi.BaseAddress; g_rc[k].hi = *hi; g_rc[k].state = mbi.State; g_rc[k].prot = mbi.Protect; g_rc[k].gen = fr;
+    }
+    return 1;
+}
+void mem_cache_flush(void) { g_rc_gen++; }
+void mem_cache_scope(int on) { g_rc_gen++; g_rc_on = on; }
+void mem_cache_counts(long *queries, long *hits) { *queries = g_vq_calls; *hits = g_vq_hits; }
+int mem_readable(const void *p, size_t n) {
+    uintptr_t end; DWORD state, protect;
+    if (!p || !region(p, &end, &state, &protect)) return 0;
+    if (state != MEM_COMMIT) return 0;
+    DWORD prot = protect & 0xff;
+    if (prot == PAGE_NOACCESS || (protect & PAGE_GUARD)) return 0;
     return (uintptr_t)p + n <= end;
 }
 int mem_writable(const void *p, size_t n) {
-    MEMORY_BASIC_INFORMATION mbi;
-    if (!p || VirtualQuery(p, &mbi, sizeof mbi) == 0) return 0;
-    if (mbi.State != MEM_COMMIT) return 0;
-    DWORD w = mbi.Protect & (PAGE_READWRITE | PAGE_WRITECOPY |
-                             PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY);
-    if (!w || (mbi.Protect & PAGE_GUARD)) return 0;
-    uintptr_t end = (uintptr_t)mbi.BaseAddress + mbi.RegionSize;
+    uintptr_t end; DWORD state, protect;
+    if (!p || !region(p, &end, &state, &protect)) return 0;
+    if (state != MEM_COMMIT) return 0;
+    DWORD w = protect & (PAGE_READWRITE | PAGE_WRITECOPY |
+                         PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY);
+    if (!w || (protect & PAGE_GUARD)) return 0;
     return (uintptr_t)p + n <= end;
 }
 int mem_rd32(const void *p, uint32_t *out) {
@@ -167,6 +199,7 @@ static int l_reloc(lua_State *L) {
     lua_pushnumber(L, (double)mem_reloc(va));
     return 1;
 }
+static int l_stats(lua_State *L) { lua_newtable(L); lua_pushnumber(L, (double)g_vq_calls); lua_setfield(L, -2, "queries"); lua_pushnumber(L, (double)g_vq_hits); lua_setfield(L, -2, "cached"); return 1; }
 static int l_base(lua_State *L) { lua_pushnumber(L, (double)g_main_base); return 1; }
 
 // AOB scan over the running exe's image: "48 8B ?? C3" (?? / ? = wildcard).
@@ -228,6 +261,7 @@ static int l_patch(lua_State *L) {
     if (!VirtualProtect((void *)a, n, PAGE_EXECUTE_READWRITE, &old)) { lua_pushboolean(L, 0); return 1; }
     memcpy((void *)a, s, n);
     VirtualProtect((void *)a, n, old, &old);
+    mem_cache_flush();
     FlushInstructionCache(GetCurrentProcess(), (void *)a, n);
     lua_pushboolean(L, 1);
     return 1;
@@ -249,7 +283,7 @@ void mem_install_lua(lua_State *L) {
 #define FN(name, fn) do { lua_pushcfunction(L, fn); lua_setfield(L, -2, name); } while (0)
     FN("read_bytes", l_read_bytes); FN("read_cstr", l_read_cstr); FN("write_bytes", l_write_bytes);
     FN("readable", l_readable); FN("writable", l_writable); FN("patch", l_patch);
-    FN("scan", l_scan); FN("module", l_module); FN("reloc", l_reloc); FN("base", l_base);
+    FN("scan", l_scan); FN("stats", l_stats); FN("module", l_module); FN("reloc", l_reloc); FN("base", l_base);
 #undef FN
     g_mem_ref = luaL_ref(L, LUA_REGISTRYINDEX);   // pops the table, keeps it alive
 }

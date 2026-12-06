@@ -50,6 +50,8 @@ mod.mem.write_u8/.../f64/ptr(addr, v)                  -> bool (ok)
 mod.mem.read_bytes(addr, n) / read_cstr(addr [,max])   -> string | nil
 mod.mem.write_bytes(addr, str)                         -> bool
 mod.mem.readable(addr [,n]) / writable(addr [,n])      -> bool
+mod.mem.stats()                                        -> {queries, cached}   (1.18) guard checks that asked the OS /
+                                                          were answered from the per-frame region cache (engine thread)
 mod.mem.patch(addr, str)                               -> bool   (overwrite CODE too: RWX + memcpy + icache flush)
 mod.mem.scan("48 8B ?? C3")                            -> addr | nil   (AOB over the exe image; ?? = wildcard)
 mod.mem.module(name) -> base | nil   mod.mem.base() -> exe base   mod.mem.reloc(va) -> va + ASLR delta
@@ -579,6 +581,7 @@ mod.gfx.info() -> {
   wide, wide_capable,              -- the view is wider than 640 / the back buffer was made wide at boot
   arc_direct, arc_fast, arc_slow, polyline_direct, polyline_slow,   -- gdifast (Wine): wide-pen Arc / Polyline calls
                                    --   drawn as spans / via FillRgn / left to GDI (1-px pens, other DCs)
+  text_cached, text_rendered,      -- (1.18) mod.gfx.text calls served from its cache / rendered by GDI into it
   client_w, client_h, present_fps, monitor = {w, h, hz},
   interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
   cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) the keys oss_loader.cfg sets: a mod's
@@ -601,8 +604,12 @@ mod.gfx.fill(x, y, w, h, r, g, b[, a = 255]) -> true      -- a rectangle, alpha-
 mod.gfx.image(img, x, y[, {sx=, sy=, w=, h=, alpha=}]) -> true   -- a mod.image (RGBA), per-pixel alpha; sx/sy/w/h = a
                                  -- source window (scrolling a big image), alpha = an extra 0..255 factor
 mod.gfx.text(x, y, str[, {r=, g=, b=, size = 14, face = "Tahoma", bold = true, outline = true, align = "left" |
-             "center" | "right", measure = false}]) -> w, h   -- GDI text (the edition's ANSI code page), dark 1-px outline;
-                                 -- measure = only return the size
+             "center" | "right", measure = false, cache = true}]) -> w, h   -- GDI text (the edition's ANSI code page),
+                                 -- dark 1-px outline; measure = only return the size.  (1.18) each (face, size, bold,
+                                 -- string) is rendered by GDI once and stamped from a mask afterwards: the same pixels
+                                 -- (checked against TextOut), no GDI call per frame — redrawing the same labels every
+                                 -- frame is cheap; ever-changing strings (timers) churn the 512-entry cache.
+                                 -- cache = false: GDI every call
 ```
 Note: `tools/sml shot R` reads the back buffer when the dev server's job runs, before the mods draw: check mod drawing
 with `sml shot R --x` (the X screen).

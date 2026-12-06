@@ -202,9 +202,11 @@ void exec_on_safepoint(void *ti_mgr) {
     }
     uint64_t t0 = prof_now();                      // profile the loader's per-frame cost (profile=1)
     if (!g_inited) { g_inited = 1; run_deferred(); }   // mods init here — on the main thread
+    mem_cache_scope(1);                            // guarded reads: one VirtualQuery per region until scope(0)
     drain_jobs();
     run_onframe();
     uint64_t tb = prof_now(); ui_build(); prof_add(PROF_UI_BUILD, tb);   // UI snapshot build (self-throttled; P5)
+    mem_cache_scope(0);
     config_mod_flush(0);   // debounced: persist mod-config changes once a burst (e.g. a slider drag) settles
     prof_add(PROF_SAFEPOINT, t0);
     prof_frame();
