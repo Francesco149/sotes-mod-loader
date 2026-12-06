@@ -64,6 +64,7 @@
 --                                         to the game's tracks; volume = the mod's trim on top (1/100 dB)
 --   sound.music(file | nil[, opts])       play `file` everywhere, until music(nil) (then the rooms' own again)
 --   sound.music_status() -> {file, playing, position, volume, game_bgm} | nil   game_bgm: the game's own track id (0 = off)
+--   sound.bgmfix() -> the Wine / Proton music fix's counters (core/bgmfix.c)
 local hook, mem, sym, log, game, res, edition_fn, music, on_frame = ...
 local ffi = require('ffi')
 
@@ -703,6 +704,9 @@ function sound.music_status()
   if st then st.game_bgm = game_bgm() end        -- the id the game's own BGM is set to (0 = silenced for ours)
   return st
 end
+-- sound.bgmfix() -> {active, redirect, hide, have_dir, redirected, passthrough, missing, windows_hidden, last_key,
+-- last_file, wine}: the Wine / Proton music fix (core/bgmfix.c)
+function sound.bgmfix() return music and music.bgmfix and music.bgmfix() or nil end
 
 game.script, game.sound = game.script or {}, game.sound or {}
 for k, v in pairs(script) do game.script[k] = v end

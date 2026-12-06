@@ -121,10 +121,28 @@ static int l_status(lua_State *L) {
     lua_pushnumber(L, g_mean_db);                           lua_setfield(L, -2, "mean_db");
     return 1;
 }
+#include "bgmfix.h"
+static int l_bgmfix(lua_State *L) {
+    const bgmfix_info *b = bgmfix_status();
+    lua_newtable(L);
+    lua_pushboolean(L, b->active);            lua_setfield(L, -2, "active");
+    lua_pushboolean(L, b->redirect);          lua_setfield(L, -2, "redirect");
+    lua_pushboolean(L, b->hide);              lua_setfield(L, -2, "hide");
+    lua_pushboolean(L, b->have_dir);          lua_setfield(L, -2, "have_dir");
+    lua_pushnumber(L, b->redirected);         lua_setfield(L, -2, "redirected");
+    lua_pushnumber(L, b->passthrough);        lua_setfield(L, -2, "passthrough");
+    lua_pushnumber(L, b->missing);            lua_setfield(L, -2, "missing");
+    lua_pushnumber(L, b->windows_hidden);     lua_setfield(L, -2, "windows_hidden");
+    lua_pushstring(L, b->last_key);           lua_setfield(L, -2, "last_key");
+    lua_pushstring(L, b->last_file);          lua_setfield(L, -2, "last_file");
+    lua_pushboolean(L, bgmfix_under_wine());  lua_setfield(L, -2, "wine");
+    return 1;
+}
 void music_push_lua(lua_State *L) {
     lua_newtable(L);
     lua_pushcfunction(L, l_play);   lua_setfield(L, -2, "play");
     lua_pushcfunction(L, l_stop);   lua_setfield(L, -2, "stop");
     lua_pushcfunction(L, l_volume); lua_setfield(L, -2, "volume");
     lua_pushcfunction(L, l_status); lua_setfield(L, -2, "status");
+    lua_pushcfunction(L, l_bgmfix); lua_setfield(L, -2, "bgmfix");
 }
