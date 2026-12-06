@@ -552,6 +552,7 @@ impl App {
         let lr = self.gm.as_mut().map(|g| std::mem::take(&mut g.lr)).unwrap_or(0);
         let mut changed: Vec<(&'static str, String)> = Vec::new();
         let mut rebuild = false;
+        let mut renderer_msg: Option<String> = None;
         let mut back_clicked = false;
         if self.bgm_have.is_none() && self.bgm_job.is_none() {
             self.bgm_have = Some(self.game.as_ref().and_then(platform::bgm_status)); // reads the game's DLLs: once
@@ -584,6 +585,25 @@ impl App {
                     }
                 }
             }
+            // Wine's DirectDraw renderer (user.reg, not oss_loader.cfg): software = lighter (the loader presents via DXVK)
+            let dirs_r: Vec<GameDir> = self.game_dirs().into_iter().map(|(_, g)| g).filter(|g| platform::no3d_state(g).is_some()).collect();
+            if let Some(first) = dirs_r.first() {
+                let sw = platform::no3d_state(first) == Some(true);
+                let r = row(ui, &format!("DirectDraw renderer   ◀ {} ▶", if sw { "software (lighter)" } else { "wined3d" }), None, false);
+                let focused = ui.memory(|m| m.has_focus(r.id));
+                if focused {
+                    r.scroll_to_me(None);
+                }
+                if r.clicked() || (focused && lr != 0) {
+                    let mut msg = format!("DirectDraw renderer: {}", if sw { "wined3d" } else { "software" });
+                    for g in &dirs_r {
+                        if let Err(e) = platform::set_no3d(g, !sw) {
+                            msg = format!("{e:#}");
+                        }
+                    }
+                    renderer_msg = Some(msg);
+                }
+            }
             let busy = self.bgm_job.is_some();
             let sub = match (busy, bgm_have) {
                 (true, _) => "working…".to_string(),
@@ -602,6 +622,10 @@ impl App {
             for (k, v) in &changed {
                 self.sync_key(GameDir::oss_loader_cfg, k, Some(v), false);
             }
+        }
+        if let Some(m) = renderer_msg {
+            platform::log(&m);
+            self.status = m;
         }
         if rebuild {
             let dirs = self.game_dirs().into_iter().map(|(l, g)| (l, g.root)).collect();
@@ -740,7 +764,14 @@ impl App {
             }
             // 2. Proton override
             match platform::ensure_override(&g) {
-                Ok(PrefixState::On) => say(&mut log, format!("✓ {label}: Proton told to load the mod loader (user.reg)")),
+                Ok(PrefixState::On) => {
+                    say(&mut log, format!("✓ {label}: Proton told to load the mod loader (user.reg)"));
+                    match platform::set_no3d(&g, true) {
+                        Ok(Some(_)) => say(&mut log, format!("✓ {label}: Wine's software DirectDraw (renderer=no3d: lighter; Settings → DirectDraw renderer)")),
+                        Ok(None) => {}
+                        Err(e) => say(&mut log, format!("✗ {label}: DirectDraw renderer: {e:#}")),
+                    }
+                }
                 Ok(PrefixState::NoPrefix) => {
                     say(&mut log, format!("! {label}: start the game once from Steam (Proton sets up on the first start), then use Fortune Summoners Mods"))
                 }
@@ -785,7 +816,7 @@ impl App {
                 );
             }
             if classic {
-                say(&mut log, format!("! {}", platform::CLASSIC_PAD_NOTE));
+                say(&mut log, format!("! {}", platform::CLASSIC_PAD_NOTE_LONG));
             }
         }
         if let Some((_, g)) = self.game_dirs().first() {
