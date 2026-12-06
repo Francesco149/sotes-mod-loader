@@ -8,6 +8,7 @@
 #include "MinHook.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <ctype.h>
 
@@ -333,6 +334,32 @@ int setup_mod(const char *name, const char *dir) {
     }
     if (!toml_get(tp, "setup", "summary", summary, sizeof summary) || !summary[0])
         _snprintf(summary, sizeof summary, "(the mod does not say)");
+
+    {   // [setup] needs_steam_app = APPID (+ needs_dir / needs_marker): the data source is another Steam game.  Without it
+        // the mod stays off quietly (no consent dialog, no error box each start); checked again every start, so the
+        // dialog appears once the game is installed.  needs_config = a key of the mod's config that names the folder
+        // instead (set = ask as usual).  The check is the loader's own finder: no mod code runs.
+        char app[32] = "", ndir[128] = "", mark[128] = "", ncfg[64] = "";
+        if (toml_get(tp, "setup", "needs_steam_app", app, sizeof app) && atoi(app) > 0) {
+            toml_get(tp, "setup", "needs_dir", ndir, sizeof ndir);
+            toml_get(tp, "setup", "needs_marker", mark, sizeof mark);
+            const char *ov = NULL;
+            if (toml_get(tp, "setup", "needs_config", ncfg, sizeof ncfg) && ncfg[0]) {
+                char key[160]; _snprintf(key, sizeof key, "%s.%s", name, ncfg);
+                ov = config_mod_get(key);
+            }
+            if (!(ov && *ov)) {
+                char why[200];
+                int f = lh_steam_app_found(atoi(app), ndir, mark, why, sizeof why);
+                if (f == 0) {
+                    ml_log("[setup] %s: needs Steam app %s (%s) — not found (%s): the mod stays off, no dialog", name,
+                           app, ndir[0] ? ndir : "?", why);
+                    return 0;
+                }
+                if (f < 0) ml_log("[setup] %s: could not check for Steam app %s (%s) — asking as usual", name, app, why);
+            }
+        }
+    }
 
     int silent = trusted(name);
     if (!silent) {

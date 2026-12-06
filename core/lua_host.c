@@ -500,6 +500,30 @@ int lh_run_setup(const char *name, const char *dir, const char *setup_path, char
     return ok;
 }
 
+// The loader's own Steam finder (core/lua/fs.lua steam.app) for a mod's [setup] needs_steam_app: no mod code runs.
+// 1 = found, 0 = not found (why: the finder's reason), -1 = the finder is unavailable (treat as unknown).
+int lh_steam_app_found(int appid, const char *dir, const char *marker, char *why, unsigned nwhy) {
+    if (why && nwhy) why[0] = 0;
+    if (!g_L) return -1;
+    int top = lua_gettop(g_L), found = -1;
+    for (int i = 0; i < g_nlib; i++) {
+        if (strcmp(g_lib[i].name, "steam")) continue;
+        lua_rawgeti(g_L, LUA_REGISTRYINDEX, g_lib[i].ref);
+        lua_getfield(g_L, -1, "app");
+        if (!lua_isfunction(g_L, -1)) break;
+        lua_pushinteger(g_L, appid);
+        lua_newtable(g_L);
+        if (dir && *dir) { lua_pushstring(g_L, dir); lua_setfield(g_L, -2, "dir"); }
+        if (marker && *marker) { lua_pushstring(g_L, marker); lua_setfield(g_L, -2, "marker"); }
+        if (lua_pcall(g_L, 2, 2, 0) != 0) { if (why) _snprintf(why, nwhy, "%s", lua_tostring(g_L, -1)); break; }
+        found = lua_istable(g_L, -2) ? 1 : 0;
+        if (!found && why && lua_isstring(g_L, -1)) _snprintf(why, nwhy, "%s", lua_tostring(g_L, -1));
+        break;
+    }
+    lua_settop(g_L, top);
+    return found;
+}
+
 void lh_push_env(lua_State *L, const char *name, const char *dir) {
     lua_newtable(L);                                     // env
     push_mod_table(L, name, dir);                        // env, mod

@@ -408,6 +408,12 @@ fights a fullscreen game and every mod is initialized before the first frame):
 3. Success (no error, not `return false`) is recorded in `mod_data\<mod>\setup.state`; the mod's `init.lua` then loads
    as usual.  An error shows the message, skips the mod this session and offers the step again next start.
 
+**Another game as the data source (loader 0.1.2):** `needs_steam_app = APPID` in `[setup]` (+ `needs_dir = "Folder"`,
+`needs_marker = "file"`, as `mod.steam.app` takes them; `needs_config = "key"` = the mod's config key that names the
+folder by hand).  Before asking, the loader looks for the app with its own finder (no mod code runs); not found and the
+key unset → the mod stays off with one log line, **no dialog** (players without that game just get the other mods),
+checked again every start.  Older loaders ignore the keys (and ask as before).
+
 `mod.setup` = `{ done, needed, running, version, progress }`; `init.lua` should start with
 `if not mod.setup.done then return end` when it depends on the data.  Automation / tests: `oss_loader.cfg`
 `setup_trust = <mod>,<mod>` (or `*`) pre-approves without a dialog — never ship a cfg with it.
