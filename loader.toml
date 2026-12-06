@@ -10,7 +10,7 @@
 [mod]
 id          = "loader"
 name        = "SotES Mod Loader"
-version     = "0.1.1"
+version     = "0.1.2"
 description = "The loader's own settings (proxy/launcher/UI/present backend)."
 authors     = ["Francesco149"]
 

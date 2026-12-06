@@ -11,7 +11,7 @@
 #include <windows.h>
 
 #define OSS_ML_NAME    "SotES Mod Loader"
-#define OSS_ML_VERSION "0.1.1"           // loader host version (mod.loader_version)
+#define OSS_ML_VERSION "0.1.2"           // loader host version (mod.loader_version)
 
 // The mod API version — the loader<->mod contract, versioned MAJOR.MINOR independently of the host
 // version above.  MAJOR bumps on a BREAKING change (a mod built for a different major refuses to
