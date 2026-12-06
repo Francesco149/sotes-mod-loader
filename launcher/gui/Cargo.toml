@@ -11,6 +11,7 @@ path = "src/main.rs"
 
 [dependencies]
 sml-core = { path = "../core", features = ["http"] }
+anyhow.workspace = true
 # Immediate-mode GUI — matches the loader's own in-game ImGui UI model (DESIGN "Tech decision").
 # default-features off drops accesskit + the Linux-only wayland/x11 features: we build for the
 # Windows target, and glow (OpenGL) is the render backend there.
@@ -19,3 +20,10 @@ eframe = { version = "0.31", default-features = false, features = ["glow", "defa
 # Windows target it uses the OS common dialog (no GTK); the Linux backend is cfg-gated away, so it
 # doesn't touch the host `cargo test` (which builds `core` only).
 rfd = { version = "0.15", default-features = false }
+
+# Linux (desktop + Steam Deck Game Mode under gamescope): winit's X11 + Wayland backends (both dlopen their
+# libs at run time, so one binary works on either), and rfd's xdg-desktop-portal picker (no GTK link).
+[target.'cfg(target_os = "linux")'.dependencies]
+eframe = { version = "0.31", default-features = false, features = ["glow", "default_fonts", "x11", "wayland"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+libc = "0.2"  # evdev ioctls for the gamepad reader (src/pad.rs)

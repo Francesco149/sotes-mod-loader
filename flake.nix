@@ -30,7 +30,7 @@
         # mingwW64 gcc is that target's PE linker driver.  (Distinct from the i686
         # mingw above, which builds the injected 32-bit DLL.)
         rustToolchain = pkgs.rust-bin.stable.latest.default.override {
-          targets = [ "x86_64-pc-windows-gnu" ];
+          targets = [ "x86_64-pc-windows-gnu" "x86_64-unknown-linux-gnu" ];
         };
         mingwW64 = pkgs.pkgsCross.mingwW64.buildPackages;
 
@@ -63,6 +63,21 @@
         ]);
 
       in {
+        # The launcher alone (Windows .exe + the Linux / Steam Deck binary), ported from the Recettear loader:
+        # nix develop .#launcher --command cargo test --manifest-path launcher/Cargo.toml
+        # nix develop .#launcher --command cargo build --manifest-path launcher/Cargo.toml -p sml-gui --release --target x86_64-pc-windows-gnu
+        # Linux (portable: glibc 2.28, plain /lib64 interpreter — SteamOS and older distros; the loader embedded):
+        # SML_EMBED_DLL=$PWD/build/version.dll nix develop .#launcher --command cargo zigbuild --manifest-path launcher/Cargo.toml -p sml-gui --release --target x86_64-unknown-linux-gnu.2.28
+        # (tools/release_linux.sh does this and names it build/dist/FortuneSummonersModLauncher)
+        devShells.launcher = pkgs.mkShell {
+          name = "sotes-launcher-dev";
+          packages = [ rustToolchain mingwW64.gcc pkgs.git pkgs.cargo-zigbuild pkgs.zig ];
+          shellHook = ''
+            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_LINKER=x86_64-w64-mingw32-gcc
+            export CARGO_TARGET_X86_64_PC_WINDOWS_GNU_RUSTFLAGS="-L native=${mingwPthreads}/lib"
+          '';
+        };
+
         devShells.default = pkgs.mkShell {
           name = "sotes-mod-loader-dev";
 

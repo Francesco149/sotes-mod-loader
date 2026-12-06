@@ -10,11 +10,20 @@
 //!   - **Launch** — the `version.dll`↔`realver.dll` proxy state + install/repair/uninstall, and
 //!     launch the game.
 //!
+//! Linux / Steam Deck (ported from the Recettear launcher): the loader DLL is embedded (`SML_EMBED_DLL`), the
+//! game is found through Steam's libraries (the Special Edition and the 2012 edition), `--setup` / the first run of
+//! a downloaded copy does the whole install (`gamemode.rs`), and `--gamemode` (the "Fortune Summoners Mods" Steam
+//! shortcut) opens a controller-first screen.
+//!
 //! The config editor is deliberately **per-mod** (a button on the mod itself), not a standalone
 //! path-picker — that matches how you actually configure an installed mod.
 
 // Release builds are windowed (no console); debug keeps the console for panics/logs + `--smoke`.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod gamemode;
+mod pad;
+mod platform;
 
 use eframe::egui;
 use sml_core::cfg::KvFile;
@@ -26,6 +35,23 @@ use sml_core::registry::{FileSpec, Mod, Registry};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::mpsc;
+
+/// `a` is a newer version than `b` (dotted numbers; a non-number part compares as text).
+pub(crate) fn newer(a: &str, b: &str) -> bool {
+    let key = |v: &str| -> Vec<(u64, String)> {
+        v.split(['.', '-']).map(|p| p.parse::<u64>().map_or((0, p.to_owned()), |n| (n, String::new()))).collect()
+    };
+    key(a) > key(b)
+}
+
+#[cfg(test)]
+mod version_tests {
+    #[test]
+    fn newer_compares_numerically() {
+        assert!(super::newer("0.10.0", "0.9.1") && super::newer("0.3.0", "0.2.0"));
+        assert!(!super::newer("0.2.0", "0.3.0") && !super::newer("1.0", "1.0"));
+    }
+}
 
 /// The exe names to probe when auto-detecting a game dir. The unpacked dev exe is tried first (only
 /// the scratch copy has it, and it's the one to launch there); a real Steam install falls through to
@@ -151,6 +177,13 @@ struct App {
     booted: bool,               // first-frame bootstrap ran (load config, autodetect, fetch)
     smoke: Option<Smoke>,
     smoke_done: bool,
+
+    // Linux / Steam Deck
+    gm: Option<gamemode::Gm>,   // the simple controller-first screen (Game Mode / first-run setup); None = full UI
+    pad_rx: Option<mpsc::Receiver<pad::Pad>>,
+    steam_apps: Vec<sml_core::steam::AppInstall>, // the game's installed Steam apps (Linux)
+    bgm_job: Option<platform::BgmJob>,            // a music conversion in flight
+    bgm_have: Option<Option<(usize, usize)>>,     // cached oss_bgm status (have, total)
 }
 
 impl Default for App {
@@ -169,7 +202,7 @@ impl Default for App {
                 .expect("bundled loader.toml is a valid schema (unit-tested in sml-core)"),
             loader_cfg: KvFile::new(),
             loader_cfg_dirty: false,
-            loader_dll: "version.dll".to_owned(),
+            loader_dll: platform::loader_dll().map(|p| platform::path_str(&p)).unwrap_or_else(|| "version.dll".to_owned()),
             game_exe: "sotes_en.exe".to_owned(),
             proxy: None,
             cfg: LauncherConfig::default(),
@@ -180,11 +213,20 @@ impl Default for App {
             booted: false,
             smoke: None,
             smoke_done: false,
+            gm: None,
+            pad_rx: None,
+            steam_apps: Vec::new(),
+            bgm_job: None,
+            bgm_have: None,
         }
     }
 }
 
 impl eframe::App for App {
+    fn raw_input_hook(&mut self, _ctx: &egui::Context, raw: &mut egui::RawInput) {
+        self.gm_pad_events(raw);
+    }
+
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
         if !self.booted {
             self.booted = true;
@@ -206,6 +248,10 @@ impl eframe::App for App {
         self.poll_fetch();
         if self.fetch_rx.is_some() {
             ctx.request_repaint();
+        }
+        if self.gm.is_some() {
+            self.render_gamemode(ctx);
+            return;
         }
 
         egui::TopBottomPanel::top("game").show(ctx, |ui| {
@@ -312,8 +358,14 @@ impl App {
     fn bootstrap(&mut self) {
         self.cfg = LauncherConfig::load();
         self.game_exe = self.cfg.game_exe.clone();
-        self.loader_dll = self.cfg.loader_dll.clone();
-        if self.cfg.game_path.trim().is_empty() {
+        // the saved path, unless it is the bare default: then the embedded / bundled DLL
+        if !self.cfg.loader_dll.is_empty() && self.cfg.loader_dll != "version.dll" {
+            self.loader_dll = self.cfg.loader_dll.clone();
+        }
+        if !cfg!(windows) {
+            self.steam_apps = sml_core::steam::installed_games();
+        }
+        if self.cfg.game_path.trim().is_empty() || !std::path::Path::new(self.cfg.game_path.trim()).join(&self.game_exe).is_file() {
             self.autodetect_game_dir();
         } else {
             self.game_path = self.cfg.game_path.clone();
@@ -323,7 +375,9 @@ impl App {
     }
 
     fn autodetect_game_dir(&mut self) {
-        match GameDir::autodetect(GAME_EXES) {
+        // Linux: the Steam apps (appmanifests in every library, SD cards too), the Special Edition first
+        let steam = self.steam_apps.first().map(|a| (GameDir::new(a.dir.clone()), a.exes().first().copied().unwrap_or("sotes.exe").to_owned()));
+        match steam.or_else(|| GameDir::autodetect(GAME_EXES)) {
             Some((g, exe)) => {
                 self.game_path = g.root.display().to_string();
                 self.game_exe = exe;
@@ -509,7 +563,7 @@ impl App {
 
     // ── proxy ───────────────────────────────────────────────────────────────
     fn proxy_installer(&self) -> ProxyInstaller {
-        ProxyInstaller::windows(PathBuf::from(&self.loader_dll))
+        ProxyInstaller::new(PathBuf::from(&self.loader_dll), platform::system_version_dll(self.game.as_ref()))
     }
     fn detect_proxy(&self) -> Option<ProxyState> {
         self.game.as_ref().and_then(|g| self.proxy_installer().detect(g).ok())
@@ -534,7 +588,7 @@ impl App {
             .installed
             .iter()
             .map(|e| {
-                let update = self.latest_available(&e.id).filter(|v| v != &e.version);
+                let update = self.latest_available(&e.id).filter(|v| newer(v, &e.version));
                 (e.id.clone(), e.title(), e.has_config(), e.config().to_vec(), update)
             })
             .collect();
@@ -867,7 +921,9 @@ impl App {
             ProxyState::Installed => ("proxy installed ✓", egui::Color32::from_rgb(60, 160, 60)),
             ProxyState::NotInstalled => ("proxy not installed", egui::Color32::GRAY),
             ProxyState::NeedsRepair => ("needs repair (realver.dll missing)", egui::Color32::from_rgb(200, 140, 40)),
+            ProxyState::Outdated => ("another loader build is installed — Install refreshes it", egui::Color32::from_rgb(200, 140, 40)),
             ProxyState::Foreign => ("a foreign version.dll is present", egui::Color32::from_rgb(200, 140, 40)),
+            ProxyState::Disabled => ("stock mode: the loader is parked (version.dll.oss-off) — the game starts without mods", egui::Color32::from_rgb(200, 140, 40)),
         };
         ui.label(egui::RichText::new(txt).color(col));
 
@@ -887,7 +943,64 @@ impl App {
             if ui.button("Refresh").clicked() {
                 self.proxy = self.detect_proxy();
             }
+            let stock = state == ProxyState::Disabled;
+            if ui.button(if stock { "Turn mods back on" } else { "Stock mode (loader off)" }).clicked() {
+                match self.proxy_installer().set_stock(&g, !stock) {
+                    Ok(()) => {
+                        self.proxy = self.detect_proxy();
+                        self.status = if stock { "loader back on".into() } else { "stock mode: the loader is off".into() };
+                    }
+                    Err(e) => self.status = format!("failed: {e:#}"),
+                }
+            }
         });
+        match platform::prefix_state(&g) {
+            platform::PrefixState::On => {
+                ui.colored_label(OK_GREEN, "Proton: loads the game folder's version.dll ✓");
+            }
+            platform::PrefixState::Off => {
+                ui.colored_label(WARN_ORANGE, "Proton: DLL override not set yet — Launch sets it");
+            }
+            platform::PrefixState::NoPrefix => {
+                ui.colored_label(WARN_ORANGE, "Proton: no prefix yet — start the game once from Steam (first start has no mods)");
+            }
+            platform::PrefixState::NotSteam => {}
+        }
+        if let Some(p) = platform::proton_line(&g) {
+            ui.colored_label(DIM, p);
+        }
+        if !cfg!(windows) {
+            if let Some((have, total)) = self.bgm_have.get_or_insert_with(|| platform::bgm_status(&g)).as_ref().copied() {
+                let busy = self.bgm_job.as_ref().map(|j| j.progress());
+                ui.horizontal(|ui| {
+                    ui.colored_label(if have == total { DIM } else { WARN_ORANGE }, format!("Music fix (oss_bgm): {have} / {total} tracks"));
+                    if let Some(p) = &busy {
+                        ui.label(p);
+                        ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+                    } else if ui.button(if have == total { "Rebuild" } else { "Convert" }).clicked() {
+                        let dirs = self.gamemode_dirs();
+                        self.bgm_job = Some(platform::start_bgm(dirs, have == total));
+                    }
+                });
+                if let Some(r) = self.bgm_job.as_ref().and_then(|j| j.finished()) {
+                    self.status = r.join("  ");
+                    self.bgm_job = None;
+                    self.bgm_have = None;
+                }
+            }
+            ui.horizontal(|ui| {
+                if ui.button(format!("Add “{}” to Steam + menu", platform::SHORTCUT_NAME)).clicked() {
+                    let r = platform::self_install().and_then(|_| platform::add_desktop_entry()).and_then(|_| platform::add_steam_shortcut());
+                    self.status = match r {
+                        Ok((_, id)) => format!("added to Steam (shortcut {id}) — it shows after Steam restarts"),
+                        Err(e) => format!("failed: {e:#}"),
+                    };
+                }
+                if platform::has_steam_shortcut() {
+                    ui.colored_label(OK_GREEN, "in Steam ✓");
+                }
+            });
+        }
 
         ui.separator();
         ui.horizontal(|ui| {
@@ -907,6 +1020,10 @@ impl App {
         }
     }
 
+    fn gamemode_dirs(&self) -> Vec<(String, PathBuf)> {
+        self.game_dirs().into_iter().map(|(l, g)| (l, g.root)).collect()
+    }
+
     fn launch_game(&mut self, g: &GameDir) {
         let exe = g.root.join(&self.game_exe);
         if !exe.is_file() {
@@ -917,24 +1034,35 @@ impl App {
         // version.dll (from a prior install / stage), and a user without our bundled loader should
         // still be able to launch. (This is why the button seemed dead before: the pre-launch install
         // failed because the launcher has no reference loader dll, and that aborted the whole launch.)
-        let note = match self.proxy_installer().install(g) {
-            Ok(s) => {
-                self.proxy = Some(s);
-                "loader installed".to_owned()
-            }
-            Err(_) => {
-                self.proxy = self.detect_proxy();
-                match self.proxy {
-                    Some(ProxyState::Installed) => "loader present".to_owned(),
-                    _ => "no loader — launching vanilla".to_owned(),
+        // Stock mode is left alone: the user chose it above.
+        let note = if self.proxy == Some(ProxyState::Disabled) {
+            "stock (loader off)".to_owned()
+        } else {
+            match self.proxy_installer().install(g) {
+                Ok(s) => {
+                    self.proxy = Some(s);
+                    "loader installed".to_owned()
+                }
+                Err(_) => {
+                    self.proxy = self.detect_proxy();
+                    match self.proxy {
+                        Some(ProxyState::Installed) | Some(ProxyState::Outdated) => "loader present".to_owned(),
+                        _ => "no loader — launching vanilla".to_owned(),
+                    }
                 }
             }
         };
+        // Linux / Proton: the prefix must load the game folder's version.dll
+        let pfx = match platform::ensure_override(g) {
+            Ok(platform::PrefixState::NoPrefix) => " — first start under Proton: no mods this time, they load from the next start",
+            Err(_) => " — couldn't set Proton's DLL override (is the game running?)",
+            _ => "",
+        };
         self.cfg.game_exe = self.game_exe.clone();
         let _ = self.cfg.save();
-        match std::process::Command::new(&exe).current_dir(&g.root).spawn() {
-            Ok(_child) => self.status = format!("launched {} — {note}", exe.display()),
-            Err(e) => self.status = format!("launch failed ({}): {e}", exe.display()),
+        match platform::launch(g, &self.game_exe) {
+            Ok(m) => self.status = format!("{m} — {note}{pfx}"),
+            Err(e) => self.status = format!("launch failed: {e:#}"),
         }
     }
 
@@ -1049,9 +1177,9 @@ fn browse_action(ui: &mut egui::Ui, row: &BrowseRow, has_game: bool, click: &mut
         return; // no release yet — the "no release yet" label at the left says it all
     };
     match &row.installed {
-        // Installed at the latest — nothing to do.
-        Some(cur) if cur == latest => {
-            ui.label(egui::RichText::new("installed ✓").color(egui::Color32::from_rgb(60, 160, 60)));
+        // Installed at the latest (or newer than this source has: never offer a downgrade) — nothing to do.
+        Some(cur) if !newer(latest, cur) => {
+            ui.label(egui::RichText::new(format!("installed ✓ v{cur}")).color(egui::Color32::from_rgb(60, 160, 60)));
         }
         // Installed at an older/other version — offer update-to-latest (installs over).
         Some(cur) => {
@@ -1138,10 +1266,35 @@ fn main() -> eframe::Result<()> {
         user_files,
     });
 
-    let options = eframe::NativeOptions {
-        viewport: egui::ViewportBuilder::default().with_inner_size([820.0, 600.0]),
-        ..Default::default()
-    };
+    // `--setup [--registry URL|PATH]`: the first-run setup without a window (terminal / ssh), its steps on stdout.
+    if args.iter().any(|a| a == "--setup") {
+        let mut app = App::default();
+        app.cfg = LauncherConfig::load();
+        if let Some(r) = arg_after("--registry") {
+            app.cfg.sources = vec![r];
+        }
+        app.game_exe = app.cfg.game_exe.clone();
+        if !cfg!(windows) {
+            app.steam_apps = sml_core::steam::installed_games();
+        }
+        app.autodetect_game_dir();
+        println!("SotES mod launcher setup — loading the mod list from {} source(s)…", app.cfg.sources.len());
+        app.catalog = fetch_all_sources(app.cfg.sources.clone());
+        let log = app.run_setup(true);
+        std::process::exit(if log.iter().any(|l| l.starts_with('✗')) { 1 } else { 0 });
+    }
+
+    // The simple screen: Game Mode (the Steam shortcut passes --gamemode; a gamescope session counts too), or the
+    // first-run setup when the downloaded copy starts on Linux.  --full forces the full launcher.
+    let full = args.iter().any(|a| a == "--full");
+    let game_mode = !full && smoke.is_none() && (args.iter().any(|a| a == "--gamemode") || platform::in_gamescope());
+    let setup = !full && smoke.is_none() && !game_mode && gamemode::needs_setup();
+    let size = if game_mode { [1280.0, 800.0] } else if setup { [1000.0, 700.0] } else { [820.0, 600.0] };
+    let mut vp = egui::ViewportBuilder::default().with_inner_size(size);
+    if game_mode {
+        vp = vp.with_fullscreen(true);
+    }
+    let options = eframe::NativeOptions { viewport: vp, ..Default::default() };
     eframe::run_native(
         "SotES Mod Loader",
         options,
@@ -1149,6 +1302,12 @@ fn main() -> eframe::Result<()> {
             install_fonts(&cc.egui_ctx);
             let mut app = App::default();
             app.smoke = smoke;
+            if game_mode || setup {
+                let screen = if game_mode { gamemode::Screen::Home } else { gamemode::Screen::Setup };
+                app.gm = Some(gamemode::Gm::new(screen, game_mode));
+                let ctx = cc.egui_ctx.clone();
+                app.pad_rx = Some(pad::start(move || ctx.request_repaint()));
+            }
             Ok(Box::new(app))
         }),
     )
