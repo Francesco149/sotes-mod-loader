@@ -11,6 +11,8 @@ package-manager style from git-repo sources.
 > **North star: a bad mod can't crash the game, and two mods can't clobber each other.**
 > Everything is subordinate to that. See [`docs/DESIGN.md`](docs/DESIGN.md).
 
+**Website:** [francesco149.github.io/sotes-mod-loader](https://francesco149.github.io/sotes-mod-loader/) — install, the showcase video, every mod with screenshots, the Steam Deck.
+
 ## Showcase
 
 https://github.com/user-attachments/assets/eb3fa67b-0eb0-4583-a0c3-c4c67fc1c12d

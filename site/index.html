@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SotES Mod Loader — widescreen, high refresh, wardrobe, a Recettear crossover, Steam Deck — Fortune Summoners</title>
+<meta name="description" content="Free, open-source mods for Fortune Summoners: Secret of the Elemental Stone (Steam): widescreen, high refresh rate, a wardrobe for the party, a navigator with a world map, a Recettear crossover shop and dungeon, and Steam Deck support with the music fixed.">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div id="top">
+  <h1>SotES Mod Loader <small>&amp; the mods built on it</small></h1>
+  <p class="tag">Widescreen, high refresh rate, a wardrobe for Arche, Sana and Stella, a navigator with a hand-painted
+  world map, a <i>Recettear</i> crossover shop and dungeon, and the Steam Deck &mdash; for the Steam release of
+  <i>Fortune Summoners: Secret of the Elemental Stone</i>. Free and open source. The game's exe and your saves are
+  never modified.</p>
+  <div class="meta">
+    <b>Mods</b>: display 0.1.0, wardrobe 0.3.0, recettear 0.4.0, trainer 0.2.0, dashboard 1.0.1, autoload 1.0.0,
+    testroom 0.4.1 &middot; nav (next release) &middot; <b>updated</b> 2026-12-06 &middot;
+    <a href="https://github.com/Francesco149/sotes-mod-loader">loader source</a> &middot;
+    <a href="https://github.com/Francesco149/sotes-mods">mods source</a> &middot; MIT
+  </div>
+</div>
+
+<div id="wrap">
+
+<div id="menu">
+  <div class="box">
+    <h3>On this page</h3>
+    <ul>
+      <li><a href="#install">Install</a>
+        <ul><li><a href="#windows">Windows</a></li><li><a href="#deck-install">Steam Deck / Linux</a></li></ul></li>
+      <li><a href="#video">Showcase video</a></li>
+      <li><a href="#display">Display</a></li>
+      <li><a href="#wardrobe">Wardrobe</a></li>
+      <li><a href="#nav">Navigator</a></li>
+      <li><a href="#recettear">Recettear crossover</a>
+        <ul><li><a href="#hall">Hall of Trials</a></li></ul></li>
+      <li><a href="#tools">Trainer &amp; tools</a></li>
+      <li><a href="#deck">Steam Deck</a></li>
+      <li><a href="#modding">Writing mods</a></li>
+      <li><a href="#faq">FAQ &amp; known issues</a></li>
+      <li><a href="#feedback">Feedback</a></li>
+    </ul>
+  </div>
+  <div class="box">
+    <h3>Downloads</h3>
+    <p><a class="dl" href="https://github.com/Francesco149/sotes-mod-loader/releases">Releases</a></p>
+    <p>Windows: <code>sotes-launcher.exe</code><br>
+    Deck / Linux: <code>FortuneSummonersModLauncher</code></p>
+  </div>
+  <div class="box">
+    <h3>Status</h3>
+    <p><b>Early.</b> Tested in scripted runs of the real game, automated checks on all three editions and short play
+    sessions, <b>not</b> through a full playthrough. <a href="#feedback">Reports welcome.</a></p>
+  </div>
+</div>
+
+<div id="main">
+
+<div class="warn">
+  <b>Not battle tested yet.</b> Every feature on this page was built against the real game and checked in scripted
+  runs and short play sessions &mdash; but nobody has played a whole run of the game with these mods yet. Expect rough
+  edges. If something looks wrong, feels wrong, or you'd like a change, <a href="#feedback">tell us</a>.
+  Your saves stay ordinary saves of the game (except the cases listed in the <a href="#faq">FAQ</a>), so you can go
+  back to the stock game.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="install"><span class="n">1.</span> Install</h2>
+
+<div class="steps">
+<div id="windows">
+  <h3>Windows (Steam)</h3>
+  <ol>
+    <li>Download <b><code>sotes-launcher.exe</code></b> from the
+      <a href="https://github.com/Francesco149/sotes-mod-loader/releases">releases</a>. Unsigned: SmartScreen may ask
+      &mdash; <i>More info</i> &rarr; <i>Run anyway</i>.</li>
+    <li>Run it. It finds your Steam install (<i>Auto-detect</i>; or <i>Browse&hellip;</i> to the game folder).</li>
+    <li><b>Browse</b> tab &rarr; <i>Install</i> the mods you want.</li>
+    <li><b>Launch</b> tab &rarr; <b>Launch game</b>. From then on, start the game from Steam as usual.</li>
+  </ol>
+  <p class="note">Switch a mod off in <i>Installed</i>. Remove everything: <i>Launch</i> &rarr; <b>Uninstall proxy</b>.</p>
+</div>
+<div id="deck-install">
+  <h3>Steam Deck / Linux &mdash; no typing</h3>
+  <ol>
+    <li>Desktop Mode: download <b><code>FortuneSummonersModLauncher</code></b> from the
+      <a href="https://github.com/Francesco149/sotes-mod-loader/releases">releases</a> and double-click it (allow it
+      to run).</li>
+    <li>Press <b>Install Fortune Summoners Mods</b>. For each edition you own (Special Edition, the 2012 release) it
+      installs the loader and the default mods, tells Proton to load it (no launch options), makes the music files
+      from your own game (about 45 s) and adds <b>Fortune Summoners Mods</b> to your library.</li>
+    <li>Return to Gaming Mode and start <b>Fortune Summoners Mods</b>: Play English / Play Japanese / Play the 2012
+      edition / Play stock / Mods / Settings.</li>
+  </ol>
+  <p class="note"><b>Hold L1</b> while the game starts for a run without mods. <a href="#deck">More below.</a></p>
+</div>
+</div>
+
+<p><b>In the game:</b> <i>Options</i> (title screen, or <kbd>F1</kbd> &rarr; System &rarr; Options) has the mods' pages
+right after <i>Graphics Settings</i>: Display Settings and Wardrobe. With the Navigator: <kbd>M</kbd> opens the world
+map, <kbd>H</kbd> asks for a hint (on a pad: L3 and View). <kbd>F10</kbd> opens the mods' panels.</p>
+
+<!-- ============================================================ -->
+<h2 id="video"><span class="n">2.</span> Showcase video</h2>
+
+<div class="video">
+  <video controls preload="metadata" poster="img/poster.jpg">
+    <source src="media/showcase-av1.mp4" type='video/mp4; codecs="av01.0.09M.08"'>
+    <source src="media/showcase-h264.mp4" type="video/mp4">
+  </video>
+  <p>Every mod in the real game, 1920&times;1080 at 60 fps, with the Steam Deck near the end. Captured by scripted runs
+  of the retail exe; the high-refresh part and the Deck part are phone recordings. Music: the game's own Loch Carudale
+  theme. Pixel-sharp encode (AV1, with an H.264 copy for browsers without AV1).</p>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="display"><span class="n">3.</span> Display <span class="n" style="font-size:13px">&mdash; mod <code>display</code></span></h2>
+
+<figure class="r"><a href="img/display-page.jpg"><img src="img/display-page.jpg" alt="Display Settings page"></a>
+<figcaption>Display Settings, a page in the game's own Options: same frame, cursor, choice lists and buttons.</figcaption></figure>
+<p><b>Widescreen</b> &mdash; 16:10, 16:9, 21:9 or your screen's own shape. The game itself draws the wider view: more
+of every room at the sides, the HUD at the screen's edges (or anywhere back to the 4:3 frame), menus, message boxes
+and the title kept in the middle, fades and cutscene bars across the whole width. Switches live.</p>
+<p><b>High refresh rate</b> &mdash; above 60 fps, up to your screen's refresh: each picture is drawn between the last
+two game ticks, so scrolling and movement are smooth on 120 / 144 / 240 Hz screens while the game keeps its own speed
+and its animations their own timing.</p>
+<p><b>Window</b> &mdash; windowed or borderless, window size, pixel-perfect / sharp / smooth scaling, VSync. Kept
+between sessions.</p>
+<div class="clear"></div>
+<div class="pair">
+<figure><a href="img/widescreen-field.jpg"><img src="img/widescreen-field.jpg" alt="16:9 in the field"></a>
+<figcaption>16:9: the room drawn wider, the HUD at the edges.</figcaption></figure>
+<figure><a href="img/widescreen-menu.jpg"><img src="img/widescreen-menu.jpg" alt="Menu in widescreen"></a>
+<figcaption>Menus and boxes stay centred.</figcaption></figure>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="wardrobe"><span class="n">4.</span> Wardrobe <span class="n" style="font-size:13px">&mdash; mod <code>wardrobe</code></span></h2>
+
+<figure class="r"><a href="img/wardrobe-page.jpg"><img src="img/wardrobe-page.jpg" alt="Wardrobe page"></a>
+<figcaption>The Wardrobe page, with a live preview.</figcaption></figure>
+<p>Recolour Arche, Sana and Stella: hair, eyes, headwear, clothes, accent and boots, or a whole-outfit preset. Every
+field sprite of theirs is recoloured from your own game files as it loads, keeping the artwork's shading.</p>
+<div class="clear"></div>
+<figure class="w"><a href="img/wardrobe-field.jpg"><img src="img/wardrobe-field.jpg" alt="Recoloured party"></a>
+<figcaption>The party in new colours, in the field.</figcaption></figure>
+
+<!-- ============================================================ -->
+<h2 id="nav"><span class="n">5.</span> Navigator <span class="n" style="font-size:13px">&mdash; mod <code>nav</code>, next release</span></h2>
+
+<p>Never get lost: the area to go to next, an arrow toward its door, a minimap of the room (doors, people, chests,
+save statues) and a hand-painted world map. The route comes from full verified playthroughs of the game. No
+spoilers by default: it names the area; press <kbd>H</kbd> for what to do there and the way through, and again for
+the solution.</p>
+<div class="pair">
+<figure><a href="img/nav_walk.jpg"><img src="img/nav_walk.jpg" alt="Navigator: next area"></a>
+<figcaption>Default: just the area to go to next, the minimap and an arrow.</figcaption></figure>
+<figure><a href="img/nav_hint2.jpg"><img src="img/nav_hint2.jpg" alt="Navigator: a hint"></a>
+<figcaption><kbd>H</kbd>: what to do in this area.</figcaption></figure>
+</div>
+<div class="pair">
+<figure><a href="img/nav_solution.jpg"><img src="img/nav_solution.jpg" alt="Navigator: the solution"></a>
+<figcaption><kbd>H</kbd> again: the solution.</figcaption></figure>
+<figure><a href="img/nav_map.jpg"><img src="img/nav_map.jpg" alt="The world map"></a>
+<figcaption><kbd>M</kbd>: the world map, laid out from the game's own doors; the route to the next place in gold.</figcaption></figure>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="recettear"><span class="n">6.</span> Recettear: Tonkiness Branch <span class="n" style="font-size:13px">&mdash; mod <code>recettear</code></span></h2>
+
+<figure class="r"><a href="img/recettear-menu.jpg"><img src="img/recettear-menu.jpg" alt="Recette's menu"></a>
+<figcaption>Recette, Tear and the shelves in the new room; the game's own dialogue box and choice list.</figcaption></figure>
+<p>A crossover with <i>Recettear: An Item Shop's Tale</i>. Recette and Tear open a branch of their item shop in the
+storeroom behind Arche's family shop. You order stock wholesale from Tear, mind the counter while customers walk in
+and haggle, level up as a merchant and pay off the branch's loan. Optional, never in the story's way.</p>
+<p>Built from the game's own pieces: the door and rooms through its own map loader, the characters on its own
+bodies and AI, the portraits in its own dialogue box, 42 of Recettear's items as real items of this game.</p>
+<p class="note"><b>You need your own copy of Recettear</b> (Steam). On first start the mod asks; if you agree it
+converts the sprites, portraits and music it needs from your copy (about 25 s).</p>
+<div class="clear"></div>
+<div class="pair">
+<figure><a href="img/recettear-customer.jpg"><img src="img/recettear-customer.jpg" alt="A customer"></a>
+<figcaption>A Recettear customer at the counter, with his own portrait.</figcaption></figure>
+<figure><a href="img/recettear-price.jpg"><img src="img/recettear-price.jpg" alt="Haggling"></a>
+<figcaption>Naming a price: under the customer's limit sells, a little over gets a counter-offer.</figcaption></figure>
+</div>
+
+<h3 id="hall">The Hall of Trials</h3>
+<figure class="r"><a href="img/hall-floor.jpg"><img src="img/hall-floor.jpg" alt="A Hall of Trials floor"></a>
+<figcaption>1F: a brick hall made of the game's own ruin tiles.</figcaption></figure>
+<p>Recettear's first dungeon, rebuilt as side-scrolling floors of this game: a new maze on every visit, chambers
+joined by doorways and shafts, Recettear's monsters at their own strength, its treasure in the game's own chests,
+and its rule when the party falls: everything found is lost except one item.</p>
+<div class="clear"></div>
+<div class="pair">
+<figure><a href="img/hall-monsters.jpg"><img src="img/hall-monsters.jpg" alt="Recettear's monsters"></a>
+<figcaption>Green roper, kobold, red and green slimes, in their Recettear sprites.</figcaption></figure>
+<figure><a href="img/hall-circle.jpg"><img src="img/hall-circle.jpg" alt="The magic circle"></a>
+<figcaption>The magic circle to the next floor.</figcaption></figure>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="tools"><span class="n">7.</span> Trainer &amp; tools</h2>
+<table>
+<tr><th>mod</th><th>what it does</th></tr>
+<tr><td><code>trainer</code> 0.2.0</td><td>Cheats and a sandbox for every edition: god mode, heal, gold, dialogue skip, teleport to
+  the cursor, warp to any room, give any item, spawn any character &mdash; each through the game's own mechanics.</td></tr>
+<tr><td><code>dashboard</code> 1.0.1</td><td>The loader's panel (<kbd>F10</kbd>): every built-in module with an on / off switch,
+  live readouts.</td></tr>
+<tr><td><code>autoload</code> 1.0.0</td><td>Skip the title straight into a save.</td></tr>
+<tr><td><code>testroom</code> 0.4.1</td><td>The proof of concept for new content: a door in Arche's house to the Mod Hall, where each
+  character shows off one system (shop, inn, storage, books, warps, a quiz, a new monster).</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="deck"><span class="n">8.</span> Steam Deck</h2>
+
+<figure class="r"><a href="img/deck_mods.jpg"><img src="img/deck_mods.jpg" alt="The mods screen on the Deck"></a>
+<figcaption>Game Mode: Fortune Summoners Mods opens its own screen; mods on / off with the pad.</figcaption></figure>
+<p>Both Steam editions run under Proton with the loader (a Wine DLL override, no launch options). The stock game is
+not playable on the Deck as it is; with the loader:</p>
+<ul class="tight">
+  <li><b>Music.</b> Proton can't decode the game's WMA music: stock is silent. The setup makes the music from your own
+    game files, and the loader plays it.</li>
+  <li><b>Controls reach the game.</b> Stock, the broken music opens a stray video window that takes the focus (keys and
+    pad go nowhere until you bring the game to front); the loader hides it.</li>
+  <li><b>16:10 widescreen</b> filling the 1280&times;800 panel at one sharp scale (Special Edition; the 2012 release: 4:3, sharp).</li>
+  <li><b>Smooth fights.</b> The game's magic circles are drawn with thick GDI lines, which Wine renders very slowly:
+    dips to 25&ndash;40 fps with a few casters on screen. The loader draws them itself: a full fight runs at 60 fps
+    with brief dips, about 7 W.</li>
+  <li><b>Full speed at 40&ndash;60 Hz</b>, interpolated; vsync'd (stock renders ~460 fps at the title, 11.6 W).
+    Battery: 40 Hz + a 3 W TDP keeps full game speed.</li>
+  <li><b>Pad.</b> Special Edition: Steam's Gamepad layout and the game's own pad support; View = hints, L3 = world
+    map with the Navigator. 2012 edition: pick Steam's <i>Gamepad</i> layout (Valve's default sends WASD).</li>
+</ul>
+<div class="clear"></div>
+<div class="pair">
+<figure><a href="img/deck_library.jpg"><img src="img/deck_library.jpg" alt="Fortune Summoners Mods in the library"></a>
+<figcaption>In the library, Game Mode.</figcaption></figure>
+<figure><a href="img/deck_fight.jpg"><img src="img/deck_fight.jpg" alt="A fight on the Deck"></a>
+<figcaption>A fight with a magic circle, MangoHud at the top.</figcaption></figure>
+</div>
+<p style="font-size:12px;color:#7a6040">Deck pictures are frames of a phone recording of a real Steam Deck (LCD, SteamOS 3.9.5, Proton 11).</p>
+<p>Measurements and the details: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/master/docs/STEAMDECK.md">docs/STEAMDECK.md</a>.</p>
+
+<!-- ============================================================ -->
+<h2 id="modding"><span class="n">9.</span> The loader &amp; writing mods</h2>
+
+<figure class="r"><a href="img/testroom-bit.jpg"><img src="img/testroom-bit.jpg" alt="The Mod Hall"></a>
+<figcaption>The Test Room: Bit, a new character drawn from the mod's own sprite sheet.</figcaption></figure>
+<p>A stability-first native mod loader: a drop-in <code>version.dll</code> beside the game exe (the exe is never
+modified), hosting <b>LuaJIT</b> mods and native DLL mods, on the English 2012 release and the Special Edition (EN
+and JP).</p>
+<ul class="tight">
+  <li>a chained <b>hook registry</b> and a main-thread executor;</li>
+  <li><b>game bindings</b>: party and stats, items and gold, story flags, maps and warps, actors (spawn any
+    character), dialogue, saves, sound;</li>
+  <li><b>content</b>: new rooms through a resource overlay, sprites and portraits, event scripts that call the
+    game's own scenes (messages, choices, shops, inns, storage, books);</li>
+  <li><b>native UI</b>: pages inside the game's own Options menu, config pages generated from
+    <code>mod.toml</code>;</li>
+  <li><b>graphics layer</b>: widescreen, frame interpolation, borderless, scaling, mod drawing on the frame;</li>
+  <li><b>input</b>: injected keys, XInput pad state;</li>
+  <li>an ImGui panel host (<kbd>F10</kbd>) for mod windows.</li>
+</ul>
+<p>North star: a bad mod can't crash the game, and two mods can't clobber each other.
+Start here: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/master/docs/MOD-FORMAT.md">MOD-FORMAT.md</a>,
+<a href="https://github.com/Francesco149/sotes-mod-loader/tree/master/examples">examples/</a>, and the mods in
+<a href="https://github.com/Francesco149/sotes-mods/tree/master/mods">sotes-mods</a> (each a small folder of Lua).</p>
+<div class="clear"></div>
+
+<!-- ============================================================ -->
+<h2 id="faq"><span class="n">10.</span> FAQ &amp; known issues</h2>
+<dl>
+  <dt><b>Will it touch my saves?</b></dt>
+  <dd>They stay ordinary saves of the game, with two exceptions from the Recettear crossover: a save made inside its
+    new rooms won't load without the mod, and Recettear's items in a save are dropped if you load it without the mod.</dd>
+  <dt><b>Which version of the game?</b></dt>
+  <dd>Steam: the Special Edition (English and Japanese) and the 2012 English release. The Recettear crossover and the
+    Navigator are tested on the English Special Edition.</dd>
+  <dt><b>Something broke.</b></dt>
+  <dd>Windows: switch the mod off in the launcher, or <i>Uninstall proxy</i>. Deck: <i>Play stock</i>, or hold L1 at
+    start. Then please <a href="#feedback">open an issue</a> with <code>oss_modloader.log</code> from the game folder.</dd>
+  <dt><b>Known issues</b></dt>
+  <dd><ul class="tight">
+    <li>Recettear crossover: customers and Recette's cast walk and talk but don't fight alongside you; the haggling
+      follows Recettear's idea with its own numbers.</li>
+    <li>Under Wine the dialogue text can look unevenly spaced (Wine's rendering of the game's font).</li>
+    <li>On the Deck, wild fights can still dip briefly below 60 fps.</li>
+  </ul></dd>
+</dl>
+
+<!-- ============================================================ -->
+<h2 id="feedback"><span class="n">11.</span> Feedback</h2>
+<p>These mods have not been through a full playthrough. If you play with them, you are the test &mdash; tell us how it
+went:</p>
+<ul class="tight">
+  <li>bugs and crashes (attach <code>oss_modloader.log</code>):
+    <a href="https://github.com/Francesco149/sotes-mod-loader/issues">loader issues</a>;</li>
+  <li>a mod's behaviour, ideas: <a href="https://github.com/Francesco149/sotes-mods/issues">mods issues</a>.</li>
+</ul>
+
+<div id="foot">
+  <p class="seal">Arche, Sana, Stella &mdash; and Chiffon.</p>
+  <p>A fan project, not affiliated with Lizsoft or Carpe Fulgur. You need your own copy of the game; no game files are
+  distributed &mdash; what a mod needs from a game (the music on the Deck, Recettear's sprites) is made on your machine
+  from your own copy. Screenshots and video are of the game running under the loader.<br>
+  Loader &amp; mods: MIT. Bundled: MinHook (BSD-2), Dear ImGui (MIT), LuaJIT (MIT).<br>
+  Hand-written HTML, no scripts, no trackers. Last updated 2026-12-06.</p>
+</div>
+
+</div><!-- main -->
+</div><!-- wrap -->
+</body>
+</html>

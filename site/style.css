@@ -1,0 +1,117 @@
+/* Recettear Mod Loader — a plain static page.  No scripts, no web fonts, no framework. */
+html { background: #e9dcc0 url("img/paper.jpg"); }
+body {
+  margin: 0 auto; padding: 18px 12px 40px; max-width: 980px;
+  font: 15px/1.5 Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
+  color: #3b2a18;
+}
+a { color: #1d4a8f; }
+a:visited { color: #6a3c8c; }
+a:hover { color: #b0400c; }
+code, kbd, pre { font: 13px/1.4 "Lucida Console", Consolas, "DejaVu Sans Mono", monospace; }
+code { background: #f3e9d2; border: 1px solid #dcc9a2; padding: 0 3px; }
+kbd { background: #fffaf0; border: 1px solid #b59a6a; border-bottom-width: 2px; padding: 0 4px; border-radius: 3px; }
+pre { background: #2b2116; color: #f2e4c4; padding: 8px 10px; overflow-x: auto; border: 1px solid #120c06; }
+
+/* masthead */
+#top {
+  border: 3px double #7a5225; background: #fbf4e2; padding: 14px 18px 10px;
+  box-shadow: 3px 3px 0 #c9b083;
+}
+#top h1 {
+  margin: 0; font: bold 40px/1.05 Georgia, serif; letter-spacing: 1px; color: #6b3b0e;
+  text-shadow: 2px 2px 0 #f2c45a;
+}
+#top h1 small { font-size: 18px; color: #8a6438; text-shadow: none; letter-spacing: 0; font-style: italic; }
+#top .tag { margin: 4px 0 8px; font-style: italic; color: #6d5434; }
+#top .meta { font: 11px Verdana, Tahoma, sans-serif; color: #7a6040; border-top: 1px dotted #b59a6a; padding-top: 5px; }
+#top .meta b { color: #4b3016; }
+
+/* two columns: a boxed menu on the left, the article on the right */
+#wrap { display: flex; gap: 18px; margin-top: 16px; align-items: flex-start; }
+#menu {
+  flex: 0 0 176px; position: sticky; top: 10px;
+  font: 12px/1.45 Verdana, Tahoma, sans-serif;
+}
+.box { border: 1px solid #8f6a3a; background: #fbf4e2; margin-bottom: 12px; box-shadow: 2px 2px 0 #c9b083; }
+.box h3 {
+  margin: 0; padding: 2px 7px; font: bold 11px Verdana, sans-serif; letter-spacing: 1px; text-transform: uppercase;
+  color: #fff6dc; background: #7a4a1b; border-bottom: 1px solid #4e2c0c;
+}
+.box ul { margin: 0; padding: 5px 7px 6px 20px; }
+.box li { margin: 1px 0; }
+.box p { margin: 6px 8px; }
+#main { flex: 1; min-width: 0; }
+
+h2 {
+  font: bold 22px Georgia, serif; color: #6b3b0e; margin: 28px 0 8px;
+  border-bottom: 2px solid #7a5225; padding-bottom: 2px;
+}
+h2 .n { color: #b07a2e; font-weight: normal; }
+h3 { font: bold 17px Georgia, serif; color: #5a3410; margin: 20px 0 4px; }
+h3 .mod { font: normal 11px Verdana, sans-serif; color: #8a6438; letter-spacing: 1px; text-transform: uppercase; margin-left: 6px; }
+h4 { font: bold 14px Georgia, serif; margin: 14px 0 2px; color: #4b3016; }
+p { margin: 6px 0 9px; }
+hr { border: 0; border-top: 1px dashed #a8885a; margin: 22px 0; clear: both; }
+
+/* notices */
+.warn {
+  border: 2px dashed #b0400c; background: #fff3d6; padding: 8px 12px; margin: 14px 0;
+}
+.warn b:first-child { color: #9c3208; }
+.note { border-left: 4px solid #c99a3c; background: #f7edd4; padding: 5px 10px; margin: 10px 0; font-size: 14px; }
+
+/* install steps */
+.steps { display: flex; gap: 14px; flex-wrap: wrap; }
+.steps > div { flex: 1 1 300px; border: 1px solid #8f6a3a; background: #fffaf0; padding: 6px 12px 4px; }
+.steps h3 { margin-top: 6px; }
+.steps ol { padding-left: 22px; margin: 4px 0 8px; }
+.steps li { margin: 3px 0; }
+.dl {
+  display: inline-block; font: bold 13px Verdana, sans-serif; text-decoration: none; color: #fffaf0 !important;
+  background: #8a4d14; border: 1px solid #4e2c0c; border-bottom-width: 3px; padding: 3px 10px; margin: 2px 0;
+}
+.dl:hover { background: #a85e18; }
+
+/* video */
+.video { border: 3px double #7a5225; background: #1b140c; padding: 6px; }
+.video video { display: block; width: 100%; height: auto; background: #000; }
+.video p { color: #e8d8b4; font-size: 13px; margin: 5px 2px 0; }
+.video p a { color: #f2c45a; }
+
+/* screenshots: floated figures with a caption, alternating sides */
+figure { margin: 4px 0 10px; border: 1px solid #8f6a3a; background: #fffaf0; padding: 4px; box-shadow: 2px 2px 0 #c9b083; }
+figure img { display: block; width: 100%; height: auto; }
+figcaption { font: 11px/1.4 Verdana, Tahoma, sans-serif; color: #6d5434; padding: 4px 2px 1px; }
+figure.r { float: right; width: 52%; margin-left: 16px; }
+figure.l { float: left; width: 52%; margin-right: 16px; }
+figure.w { width: auto; }
+figure.half { width: 47%; display: inline-block; vertical-align: top; margin-right: 1.5%; }
+.clear { clear: both; }
+.pair { display: flex; gap: 10px; }
+.pair figure { flex: 1; }
+
+/* tables */
+table { border-collapse: collapse; width: 100%; font: 12px/1.4 Verdana, Tahoma, sans-serif; margin: 8px 0 12px; background: #fffaf0; }
+th { background: #7a4a1b; color: #fff6dc; text-align: left; padding: 3px 6px; font-weight: bold; border: 1px solid #4e2c0c; }
+td { padding: 3px 6px; border: 1px solid #c9b083; vertical-align: top; }
+tr:nth-child(even) td { background: #f6ecd5; }
+td.on { color: #2f6b1a; font-weight: bold; }
+td.off { color: #9a7b55; }
+td.opt { color: #8a4d14; }
+
+ul.tight { margin: 4px 0 8px; padding-left: 22px; }
+ul.tight li { margin: 2px 0; }
+
+#foot {
+  clear: both; margin-top: 30px; border-top: 3px double #7a5225; padding-top: 8px;
+  font: 11px/1.5 Verdana, Tahoma, sans-serif; color: #7a6040; text-align: center;
+}
+#foot .seal { font: italic 13px Georgia, serif; color: #8a4d14; }
+
+@media (max-width: 760px) {
+  #wrap { display: block; }
+  #menu { position: static; }
+  figure.r, figure.l, figure.half { float: none; width: auto; margin: 6px 0 10px; display: block; }
+  .pair { display: block; }
+}
