@@ -383,6 +383,44 @@ static BOOL CALLBACK find_launcher(HWND h, LPARAM lp) {
 }
 static int dismiss_launcher(void) { int done = 0; EnumWindows(find_launcher, (LPARAM)&done); return done; }
 
+// The same choice made INSIDE the dialog's WM_INITDIALOG, so the launcher is never shown (the poll above clicks it
+// only once it is on screen: it flashed for a frame or more — on the Deck a visible flash before the game window).
+// Retail: DialogBoxParamA(hInstance, 0x2711, NULL, DialogFunc) (enold 0x4013c0 = DialogFunc; WM_INITDIALOG sets
+// the radios from config.dat; WM_COMMAND 10003 = Launch: reads the radios, EndDialog).  A modal dialog is shown by
+// its message loop after WM_INITDIALOG; EndDialog inside WM_INITDIALOG ends it before that (Windows and Wine).
+static INT_PTR (WINAPI *o_DialogBoxParamA)(HINSTANCE, LPCSTR, HWND, DLGPROC, LPARAM);
+static DLGPROC g_game_dlgproc;
+static INT_PTR CALLBACK launcher_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
+    INT_PTR r = g_game_dlgproc(h, m, w, l);
+    const oss_profile *p = profile_current();
+    if (m == WM_INITDIALOG && p && GetDlgItem(h, p->launch_ctrl_id)) {
+        int win = config_get_bool("windowed", 1);
+        int radio = win ? p->windowed_ctrl_id : p->fullscreen_ctrl_id;
+        // CheckRadioButton (not BM_CLICK: a click wants a visible button); 10020..10025 = the screen-mode group
+        if (radio && GetDlgItem(h, radio)) CheckRadioButton(h, p->windowed_ctrl_id, 10025, radio);
+        SendMessageA(h, WM_COMMAND, MAKEWPARAM(p->launch_ctrl_id, BN_CLICKED), (LPARAM)GetDlgItem(h, p->launch_ctrl_id));
+        ml_log("[exec] launcher dismissed before it was shown (%s mode)", win ? "windowed" : "fullscreen");
+    }
+    return r;
+}
+static INT_PTR WINAPI h_DialogBoxParamA(HINSTANCE inst, LPCSTR tmpl, HWND owner, DLGPROC proc, LPARAM lp) {
+    if (proc && !g_game_dlgproc && IS_INTRESOURCE(tmpl) && LOWORD((ULONG_PTR)tmpl) == 0x2711 && profile_current()) {
+        g_game_dlgproc = proc;                                   // the launcher, once
+        return o_DialogBoxParamA(inst, tmpl, owner, launcher_proc, lp);
+    }
+    return o_DialogBoxParamA(inst, tmpl, owner, proc, lp);
+}
+void exec_early_launcher(void) {
+    const oss_profile *p = profile_current();
+    if (!p || !p->launcher_class || !config_get_bool("skip_launcher", 1)) return;
+    MH_STATUS s = MH_Initialize();
+    if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) return;
+    HMODULE u = LoadLibraryA("user32.dll");
+    void *t = u ? (void *)GetProcAddress(u, "DialogBoxParamA") : NULL;
+    if (!t || MH_CreateHook(t, (void *)h_DialogBoxParamA, (void **)&o_DialogBoxParamA) != MH_OK || MH_EnableHook(t) != MH_OK)
+        ml_log("[exec] DialogBoxParamA hook failed — the launcher is clicked once visible");
+}
+
 int exec_bootstrap(void) {
     if (!profile_current()) { ml_log("[exec] no game profile — executor disabled (fallback)"); return 0; }
     const oss_profile *p = profile_current();

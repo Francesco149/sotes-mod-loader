@@ -18,6 +18,8 @@
 #define OSS_EXECUTOR_H
 
 #include <stdint.h>
+
+void exec_early_launcher(void);   // loader thread, before the game boots: skip_launcher without a visible dialog
 #include "oss_mod_api.h"   // OssJobFn, OssModInitFn (native-mod C callbacks)
 struct lua_State;
 

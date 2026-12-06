@@ -35,6 +35,7 @@
 #include "loader_internal.h"
 #include "executor.h"
 #include "gfx.h"
+#include "gdifast.h"
 #include "lua.h"
 #include "lauxlib.h"
 
@@ -989,6 +990,11 @@ static int l_info(lua_State *L) {
     lua_pushinteger(L, 480); lua_setfield(L, -2, "view_h");
     lua_pushboolean(L, gfx_view_w() > 640); lua_setfield(L, -2, "wide");
     lua_pushboolean(L, g_cap); lua_setfield(L, -2, "wide_capable");
+    { long fa = 0, sl = 0, di = 0; gdifast_counts(&fa, &sl, &di);
+      lua_pushnumber(L, (double)di); lua_setfield(L, -2, "arc_direct");
+      long pd = 0, ps = 0; gdifast_polyline_counts(&pd, &ps);
+      lua_pushnumber(L, (double)pd); lua_setfield(L, -2, "polyline_direct"); lua_pushnumber(L, (double)ps); lua_setfield(L, -2, "polyline_slow");
+      lua_pushnumber(L, (double)fa); lua_setfield(L, -2, "arc_fast"); lua_pushnumber(L, (double)sl); lua_setfield(L, -2, "arc_slow"); }
     lua_newtable(L);
     lua_pushinteger(L, g_stats_remap); lua_setfield(L, -2, "remapped");
     lua_pushinteger(L, g_stats_stretch); lua_setfield(L, -2, "stretched");
