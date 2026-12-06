@@ -25,6 +25,7 @@
 #include "config.h"
 #include "voice.h"
 #include "bgmfix.h"
+#include "gdifast.h"
 #include "gfx.h"
 #include "mem.h"
 #include "native_bridge.h"
@@ -227,6 +228,8 @@ static DWORD WINAPI loader_thread(void *unused) {
 
     config_load(g_gamedir);   // oss_loader.cfg (skip_launcher etc.), before the executor arms
     mem_init();               // host base / PE ImageBase / ASLR delta — the early phase needs mem_reloc
+    profile_select(g_is_sotes);   // (pure; early: the launcher hook below reads it)
+    exec_early_launcher();        // skip_launcher: the game's launcher dialog answered before it is shown
 
 
     // Early-boot phase: BEFORE the game's own boot code runs, some patches must land (the built-in
@@ -235,6 +238,7 @@ static DWORD WINAPI loader_thread(void *unused) {
     // (config + mem are up; nothing else yet) so a waiter it spawns beats the registrar, matching the
     // standalone patch's timing.  A no-op unless `voice=1` (see voice.c).
     voice_early_init();
+    gdifast_early_init();  // Wine / Proton: the magic circles' wide-pen Arc as a ring fill (core/gdifast.c)
     bgmfix_early_init();   // Wine / Proton: the BGM's WMA → the setup's Ogg, no stray video window (core/bgmfix.c)
     gfx_early_init();   // widescreen: the back buffer is created wide (gfx.c) — must beat the game's DirectDraw setup
 

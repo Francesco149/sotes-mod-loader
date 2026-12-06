@@ -23,7 +23,10 @@ bug; fixed: the Ogg the launcher makes from the user's DLLs + video window hidde
 (api 1.17), safe boot (hold L1: no mods), `ddraw_filter` / `vsync` / `oss.enabled.<id>` keys, `mod.gfx.info().cfg_set`
 (the display mod defers to oss_loader.cfg), the early wide-buffer hook waits for executable .text (SteamStub race).
 Launcher: Linux build + `--setup` + Game Mode screen + Steam shortcut (`launcher/`, `tools/release_linux.sh`).
-`tools/deck/` drives the Deck.  Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
+`tools/deck/` drives the Deck.  **Round 2 (smoothness):** `core/gdifast.c` (magic circles' wide-pen Arc / Polyline as
+spans into the DIB: Deck A/B, same fight: dips to 40 fps / 9.25 W → 57–60 fps / 7.26 W), launcher answered inside WM_INITDIALOG (no flash), nav's
+world map painted in 3 ms slices + cached (no title lag) — STEAMDECK.md "Combat, title and boot smoothness".
+Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
 the Deck, battery unplugged, releases of nav / display 0.1.1 / the launcher).
 
 ## v2 REVAMP IN PROGRESS (2026-11-24) — read `docs/plans/v2-revamp.md` first

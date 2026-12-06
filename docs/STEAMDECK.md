@@ -72,6 +72,38 @@ SE; `steamdeck/bgm_transcode.py` is the reference).  Proton's GStreamer has ogg 
 loader presents through D3D11 / DXVK, so wined3d's GPU path (a CS thread at ~31 % + a readback per frame) is wasted.
 The game itself is CPU-bound software rendering (main thread ~68 %).
 
+### Combat, title and boot smoothness (2026-12-06, round 2; perf on the Deck: `perf record -p <pid>`, root)
+Owner's report: the launcher flashes before the game, the title animation runs at low fps for a few seconds, combat
+drops to ~50 fps at ~10 W.  A/B on the same save + the same spawned wave (9 casters / slimes, JP SE, 15 s, AC):
+
+| | combat fps (loader's present-pace log) | APU W |
+|---|---|---|
+| `gdi_fastarc=off` (= before) | 57–60 with dips to 40 (earlier fights this session: 25–39) | 9.25 |
+| `gdi_fastarc=auto` (final build) | 57–60 | 7.26 |
+
+Main-thread hot spots as each step landed: Wine's region unions for wide pens (`NtGdiArcInternal` 43 % +
+`dibdrv_PolyPolyline` 14 %) → Arc as a FillRgn ring (`dibdrv_PaintRgn`: a float `lp_to_dp` per rect) → Arc spans into
+the DIB → Polyline spans (first build: x87 `floor` / `fldcw` per capsule, fixed with SSE2 math) → what's left: GDI
+text (`ExtTextOutW` ~7 %) and the game itself.
+
+- **Magic circles** = retail GDI on the back-buffer DC: full-ellipse `Arc` + pentagram `Polyline` per pen of a glow
+  stack 15 / 11 / 7 / 1 px (OpenSummoners quirk #189).  Wine strokes a wide pen as one polygon region per segment +
+  round joins, all unioned: `core/gdifast.c` (`gdi_fastarc=auto` = Wine only) draws the same stroke as spans
+  straight into the DIB (ring = grown − shrunk ellipse; polyline = one capsule per segment).  Against Wine's own
+  output (`core/test/arc_ring_test.c`, `core/test/gdifast_direct_test.c`): same shapes, edge pixels differ (~3 % of a
+  round ring's stroke, ~6 % of a polyline's: Wine rounds its polygons); 36 wide arcs 86 ms → 1.3 ms (desktop).
+  Counters: `mod.gfx.info().arc_direct / arc_slow / polyline_direct / polyline_slow` (slow = 1-px pens, left to GDI).
+- **Title lag** = the `nav` mod painting its world map (fbm noise, interpreted Lua: ~6 s of the engine thread at
+  768 wide) in 16-row slices from frame 120 → 24–39 fps for seconds.  Now: 3 ms slices (os.clock) and a cache in
+  `mod_data\nav\worldmap-v1-<width>.rgba` (later boots load it).  Boot after: 59–60 fps throughout.
+- **Launcher flash**: `skip_launcher` clicked Launch only once the dialog was on screen (a 25 ms poll).  Now
+  `DialogBoxParamA(0x2711)` is hooked from the loader thread and Launch is sent inside `WM_INITDIALOG`, so the dialog
+  ends before it is shown (log: `launcher dismissed before it was shown`); the poll stays as the fallback.
+- Still on the table: Wine's dsound mixer thread (~22 % of a core in combat: the SFX are 22050 Hz mono, so every voice
+  runs Wine's FIR resampler to the device rate; a lower shared rate would also downsample the music), GDI text
+  (~7 % of the main thread), the loader's own present (`convert_to_rgba` + `ddp_on_present`, a CPU 24→32 bpp copy per
+  frame: the top item on static screens), LuaJIT runs with the JIT compiled out (`LUAJIT_DISABLE_JIT`).
+
 ### Recommended settings
 - **Smoothest (default):** the launcher's defaults — borderless, sharp, 16:10, frame rate auto, vsync on, 60 Hz, no
   frame limit, TDP untouched.  The game logic stays at its 62.5 ticks/s; every vblank shows a blended frame.

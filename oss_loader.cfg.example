@@ -82,6 +82,9 @@ voice=1
 bgmfix=auto
 # Takeover scaling by name (the launcher writes it; wins over ddraw_integer): sharp | pixel | smooth
 #ddraw_filter=sharp
+# Wine / Proton: the game's wide GDI pens (magic circles: Arc + Polyline) drawn as spans into the back buffer
+# instead of Wine's region unions (combat frame drops on the Steam Deck).  auto = under Wine only.
+#gdi_fastarc=auto
 # vsync for the takeover present (1 / 0)
 #vsync=1
 # Pad buttons held → keys the GAME reads (DirectInput), e.g. padkeys=BACK:H,LS:M.  Buttons: UP DOWN LEFT RIGHT START

@@ -577,6 +577,8 @@ mod.gfx.info() -> {
   fps = "60" | "auto" | "<N>",     -- 60 = retail's own frames; auto / N = interpolated (N caps the rate without vsync)
   view_w, view_h,                  -- the picture the game draws (854 x 480 at 16:9)
   wide, wide_capable,              -- the view is wider than 640 / the back buffer was made wide at boot
+  arc_direct, arc_fast, arc_slow, polyline_direct, polyline_slow,   -- gdifast (Wine): wide-pen Arc / Polyline calls
+                                   --   drawn as spans / via FillRgn / left to GDI (1-px pens, other DCs)
   client_w, client_h, present_fps, monitor = {w, h, hz},
   interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
   cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) the keys oss_loader.cfg sets: a mod's
