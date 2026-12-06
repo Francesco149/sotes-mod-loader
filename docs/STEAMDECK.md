@@ -79,7 +79,7 @@ drops to ~50 fps at ~10 W.  A/B on the same save + the same spawned wave (9 cast
 | | combat fps (loader's present-pace log) | APU W |
 |---|---|---|
 | `gdi_fastarc=off` (= before) | 57–60 with dips to 40 (earlier fights this session: 25–39) | 9.25 |
-| `gdi_fastarc=auto` (final build) | 57–60 | 7.26 |
+| `gdi_fastarc=on` (final build) | 57–60 | 7.26 |
 
 Main-thread hot spots as each step landed: Wine's region unions for wide pens (`NtGdiArcInternal` 43 % +
 `dibdrv_PolyPolyline` 14 %) → Arc as a FillRgn ring (`dibdrv_PaintRgn`: a float `lp_to_dp` per rect) → Arc spans into
@@ -88,7 +88,7 @@ text (`ExtTextOutW` ~7 %) and the game itself.
 
 - **Magic circles** = retail GDI on the back-buffer DC: full-ellipse `Arc` + pentagram `Polyline` per pen of a glow
   stack 15 / 11 / 7 / 1 px (OpenSummoners quirk #189).  Wine strokes a wide pen as one polygon region per segment +
-  round joins, all unioned: `core/gdifast.c` (`gdi_fastarc=auto` = Wine only) draws the same stroke as spans
+  round joins, all unioned: `core/gdifast.c` (`gdi_fastarc=on`, default on every platform) draws the same stroke as spans
   straight into the DIB (ring = grown − shrunk ellipse; polyline = one capsule per segment).  Against Wine's own
   output (`core/test/arc_ring_test.c`, `core/test/gdifast_direct_test.c`): same shapes, edge pixels differ (~3 % of a
   round ring's stroke, ~6 % of a polyline's: Wine rounds its polygons); 36 wide arcs 86 ms → 1.3 ms (desktop).
