@@ -901,6 +901,18 @@ static DWORD WINAPI gfx_waiter(void *unused) {
         if (ms > TIMEOUT_MS) { ml_log("[gfx] TIMEOUT waiting for .text — wide off"); return 0; }
         Sleep(POLL_MS);
     }
+    // SteamStub decrypts .text in a writable mapping and only then restores PAGE_EXECUTE_READ: the hash can match
+    // while the page is still RW, and MinHook refuses a non-executable target (MH_ERROR_NOT_EXECUTABLE, seen on the
+    // Deck: "hook failed (7)" → no wide back buffer that run).  Wait for the protection too.
+    {
+        uintptr_t va = sym_va_early("zdd_create_primary_surface", g_ed, &sz);
+        for (int ms = 0; va && ms < 10000; ms += POLL_MS) {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (VirtualQuery((void *)va, &mbi, sizeof mbi) && (mbi.Protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ |
+                PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))) break;
+            Sleep(POLL_MS);
+        }
+    }
     MH_Initialize();
     // only the back buffer's creation is hooked this early: sym_init hashes every function's head later (a
     // detour there would fail the check — camera_follow_step is an edition anchor); the rest arm on the
