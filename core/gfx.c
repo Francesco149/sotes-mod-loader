@@ -997,6 +997,17 @@ static int l_info(lua_State *L) {
     lua_pushinteger(L, g_i_snapped); lua_setfield(L, -2, "snapped");
     lua_setfield(L, -2, "interp");
     ddp_lua_info(L);
+    {   // which display settings oss_loader.cfg sets (the display mod's unset rows defer to these)
+        static const char *map[][3] = { { "display", "ddraw_takeover", NULL }, { "filter", "ddraw_filter", "ddraw_integer" },
+            { "aspect", "aspect", NULL }, { "fps", "fps", NULL }, { "vsync", "vsync", NULL }, { "scale", "ddraw_window_scale", NULL },
+            { "hud", "hud", NULL } };
+        lua_newtable(L);
+        for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++) {
+            int set = config_get_str(map[i][1], NULL) != NULL || (map[i][2] && config_get_str(map[i][2], NULL) != NULL);
+            lua_pushboolean(L, set); lua_setfield(L, -2, map[i][0]);
+        }
+        lua_setfield(L, -2, "cfg_set");
+    }
     return 1;
 }
 // mod.gfx.blit(bank | slot, frame, x, y) — draw a sprite cel into the frame being presented (call it from

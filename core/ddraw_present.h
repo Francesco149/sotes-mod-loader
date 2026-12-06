@@ -59,6 +59,8 @@ void ddp_on_resize(int w, int h);
 // Scaling (config): integer = present at whole multiples only; snap = windowed resizes snap to whole multiples;
 // winscale = the windowed takeover's starting size (x 640x480, shrunk to the work area).
 void ddp_set_scaling(int integer, int snap, int winscale);
+void ddp_set_filter(const char *f);   // "pixel" / "sharp" / "smooth" / "" (keep)
+void ddp_set_vsync(int on);
 // WM_SIZING in the windowed takeover: snap the proposed rect; 1 = adjusted (return TRUE).
 int  ddp_on_sizing(int edge, void *rect);
 // Docked UI sidebar (takeover): on = the game fits LEFT of a `width`-px panel column (set before the first present).

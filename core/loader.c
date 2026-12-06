@@ -81,8 +81,21 @@ void ml_log(const char *fmt, ...) {
 // DllMain) and skip the DLL entirely if neither export is present.  Real load uses
 // LOAD_WITH_ALTERED_SEARCH_PATH so a mod may ship co-located deps in its own folder.  Called from the
 // early-boot pass (scan_native_mods_early), so OssModEarlyInit runs before the game's own boot code.
+// The launcher's per-mod off switch: oss_mods.cfg `oss.enabled.<id> = false` (absent = on).  <id> = the mod's folder
+// name, or a native DLL's file name without .dll.
+static int mod_switched_off(const char *name) {
+    char id[MAX_PATH], key[MAX_PATH + 16];
+    lstrcpynA(id, name, MAX_PATH);
+    size_t n = strlen(id);
+    if (n > 4 && !_stricmp(id + n - 4, ".dll")) id[n - 4] = 0;
+    _snprintf(key, sizeof key, "oss.enabled.%s", id);
+    const char *v = config_mod_get(key);
+    return v && (!_stricmp(v, "false") || !strcmp(v, "0") || !_stricmp(v, "off") || !_stricmp(v, "no"));
+}
+
 static int load_native(const char *filename) {
     char full[MAX_PATH];
+    if (mod_switched_off(filename)) { ml_log("[loader] mods\\%s switched off (oss.enabled) — skipped", filename); return 0; }
     _snprintf(full, MAX_PATH, "%smods\\%s", g_gamedir, filename);
 
     // Probe: does this DLL export either loader entry?  Map it without running a byte of its code.
@@ -152,6 +165,7 @@ static int load_lua_dir(const char *dirname) {
     _snprintf(moddir, MAX_PATH, "%smods\\%s", g_gamedir, dirname);
     _snprintf(init,   MAX_PATH, "%s\\init.lua", moddir);
     if (GetFileAttributesA(init) == INVALID_FILE_ATTRIBUTES) return 0;  // not a Lua mod
+    if (mod_switched_off(dirname)) { ml_log("[loader] mods\\%s switched off (oss.enabled) — skipped", dirname); return 0; }
     // First-time setup (setup.lua): consent dialog → the step → recorded.  Declined / failed = no mod this session.
     if (!setup_mod(dirname, moddir)) { ml_log("[loader] mods\\%s skipped (first-time setup not completed)", dirname); return 0; }
     exec_defer_mod(dirname, moddir, init);
