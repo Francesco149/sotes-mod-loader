@@ -25,3 +25,7 @@ sha2 = "0.10"
 hex = "0.4"
 anyhow = "1"
 tempfile = "3"
+
+# Release binaries ship to players (the Linux one is a single download): no symbols.
+[profile.release]
+strip = true
