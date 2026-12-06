@@ -1,0 +1,38 @@
+# GitHub Pages: publishes site/ (the plain static page) on every push to master that touches it.
+# The showcase videos are too big for git: they live as assets of the `site-media` release and are fetched into
+# site/media/ at deploy time (re-run this workflow after replacing them: Actions -> pages -> Run workflow).
+# One-time setup: repo Settings -> Pages -> Source: "GitHub Actions".
+name: pages
+on:
+  push:
+    branches: [master]
+    paths: ["site/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: fetch the showcase videos (release site-media)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p site/media
+          gh release download site-media -R "$GITHUB_REPOSITORY" -D site/media -p 'showcase-*.mp4' --clobber
+          ls -la site/media
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
