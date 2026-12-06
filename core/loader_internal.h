@@ -11,7 +11,7 @@
 #include <windows.h>
 
 #define OSS_ML_NAME    "SotES Mod Loader"
-#define OSS_ML_VERSION "0.1.0"           // loader host version (mod.loader_version)
+#define OSS_ML_VERSION "0.1.1"           // loader host version (mod.loader_version)
 
 // The mod API version — the loader<->mod contract, versioned MAJOR.MINOR independently of the host
 // version above.  MAJOR bumps on a BREAKING change (a mod built for a different major refuses to
@@ -20,7 +20,7 @@
 // (absent = assume "1.0").  Native mods have their own OSS_ABI_VERSION (struct-growth) in oss_mod_api.h.
 #define OSS_API_VERSION "1.18"   // 1.18: mod.gfx.text cache (+ cache=false), mod.mem.stats(), gfx.info().text_cached / text_rendered; 1.17: mod.input.gamepad() / XPAD (XInput), mod.gfx.info().cfg_set, sound.bgmfix(); 1.16: mod.gfx.fill / image / text (mod drawing on the presented frame); 1.15: mod.ui.native 8-row pages + status().ready, gfx.blit through retail's draw entry (palette rebuild); 1.14: mod.gfx (widescreen, display mode / scale / filter / vsync), mod.ui.native (pages in the game's Options); 1.13: items.take (retail item_take), maps.set (re-serve a defined map); 1.12: items.define (item table relocation) / def / icon / drop + actors.define drops / coins; 1.1: mod.game.camera / map / flags / items; 1.2: sandbox ops (warp / rooms / give / set); 1.3: dialogue.skip; 1.4: actors; 1.5: voice.status; 1.6: ui.combo_search; 1.7: mod.res + map.add_room / set_exit; 1.8: mod.game.script / sound + actors handle / ptr / set_handle; 1.9: mod.game.sprites + paged s:say / narrate; 1.10: sprite banks past the retail tables (relocation), actors.define; 1.11: first-time setup (setup.lua, mod.setup / data_dir), mod.fs / steam / image, mod.game.maps, portraits + 24-bit banks, sound.music
 #define OSS_API_MAJOR   1
-#define OSS_API_MINOR   17   // keep in step with OSS_API_VERSION (the gate compares these)
+#define OSS_API_MINOR   18   // keep in step with OSS_API_VERSION (the gate compares these)
 
 #ifdef __cplusplus
 extern "C" {          // the UI host (ui.cpp) is C++; give the shared C decls C linkage
