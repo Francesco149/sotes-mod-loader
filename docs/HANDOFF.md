@@ -15,6 +15,17 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## Steam Deck (2026-12-06) — read `docs/STEAMDECK.md`
+
+Both Steam editions run modded on the owner's Deck with no launch options.  Loader: `core/bgmfix.c` (Proton can't
+decode the BGM's WMA → no music + a stray "ActiveMovie Window" that gamescope focuses = the "bring the game to front"
+bug; fixed: the Ogg the launcher makes from the user's DLLs + video window hidden), `mod.input.gamepad()` / `padkeys`
+(api 1.17), safe boot (hold L1: no mods), `ddraw_filter` / `vsync` / `oss.enabled.<id>` keys, `mod.gfx.info().cfg_set`
+(the display mod defers to oss_loader.cfg), the early wide-buffer hook waits for executable .text (SteamStub race).
+Launcher: Linux build + `--setup` + Game Mode screen + Steam shortcut (`launcher/`, `tools/release_linux.sh`).
+`tools/deck/` drives the Deck.  Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
+the Deck, battery unplugged, releases of nav / display 0.1.1 / the launcher).
+
 ## v2 REVAMP IN PROGRESS (2026-11-24) — read `docs/plans/v2-revamp.md` first
 
 **v1 was broken on the current Steam build** (SE update 2026-08-09: `0x437c70` is no longer a function

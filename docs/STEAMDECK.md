@@ -1,0 +1,114 @@
+# Steam Deck — workflow, knowledge, Fortune Summoners results
+
+Single source for Deck work on this loader.  Part 1 (the engine-agnostic workflow: access, `tools/deck/deck`, traps,
+power knobs, Proton facts) is `../recettear-mod-loader/docs/STEAMDECK.md` Part 1 — the same tool is copied here
+(`tools/deck/`, defaults retargeted to app 1381770 / `sotes`).  Part 2 is SotES, first measured 2026-12-06 on the
+owner's Deck (LCD, SteamOS 3.9.5, Proton 11.0-3 for the SE, Proton Experimental 11 for the 2012 edition).
+
+## Part 1 additions (beyond Recettear's)
+- `tools/deck/deck launch 1381770 --option N --exe sotes_en.exe`: the SE always shows Steam's chooser (row 0 Japanese
+  Version = `sotes.exe`, row 1 English Version = `sotes_en.exe`); `--option` answers it and keeps "Ask me each time".
+  `launch 203510 --exe sotes.exe` (no chooser).  `stop --game sotes` / `stop --game "Fortune Summoners" --appid 203510`.
+- A window that isn't gamescope's focus can be captured with `ffmpeg -f x11grab -window_id 0x… -i :1 -frames:v 1`
+  (the game's Xwayland is `:1`; `xwininfo -root -tree` lists the windows; no xwd on SteamOS).  `deck shot` = the
+  focused app only.
+- Unmapping a stray window by hand (diagnosis only): python ctypes `XUnmapWindow` on `:1` (libX11 is there).
+- **The SE's saves are in Steam Cloud**: `common/sotes/user/*.sdt` + `user/config.dat` (appinfo autocloud).  Back them
+  up before a test (`~/sotes-backup/` on the owner's Deck), load saves but never save, cancel option pages (Back on a
+  page = Save).  The loader / launcher write nothing in `user/`.
+- Test pad: `../recettear-mod-loader/tools/pad/xpad.py` as root on the Deck (python-evdev is installed): Steam takes
+  it as an external controller and merges it into XInput pad 0 under the app's layout; quit it after the test.
+
+## Part 2 — Fortune Summoners
+
+### The two Steam apps
+| | Special Edition | 2012 English release |
+|---|---|---|
+| appid / folder | 1381770 / `steamapps/common/sotes` | 203510 / `steamapps/common/Fortune Summoners` |
+| exes | `sotes_en.exe` (EN), `sotes.exe` (JP); Steam's chooser every launch | `sotes.exe` |
+| BGM | 62 unique WMA tracks: `sotesw.dll` 46, `sotesp.dll` 2, `sotesx_d2.dll` 13 (arranged), `sotesd_en.dll` 1 | `sotesw.dll` 46 |
+| saves | `user/` (Steam Cloud) | `user/` (no cloud seen) |
+| Steam Input default | Gamepad (the game's XB-style pad layout works) | **Keyboard (WASD) and Mouse** (Valve's default for the app) |
+
+### Status
+| | stock (Proton) | with the loader |
+|---|---|---|
+| boot | the game's mode dialog (Windowed / Fullscreen / Zoom) — xalia (Proton) makes it pad-navigable | dialog auto-dismissed (`skip_launcher`) |
+| **music** | **none**: exact-zero audio (see below) | plays: `bgmfix` → Ogg made from your DLLs |
+| **focus** | **the game never gets the focus**: gamescope focuses the 320×240 "ActiveMovie Window" (Proton's test pattern) — "bring the game to front by hand" | fixed (`bgmfix` hides the video window) |
+| picture | 640×480 window, gamescope scales it (soft) | borderless 1280×800: **16:10 view 768×480 at exactly 5/3**, sharp-bilinear (SE); 4:3 pillarbox 1066×800 (2012) |
+| speed | GetTickCount-paced room loop, independent of the refresh | 62.5 ticks/s at 60 and 40 Hz; presents 60 / 40, interpolated (`fps=auto`) |
+| render rate | **uncapped**: ~460 fps at the title, 11.6 W APU | vsync'd: 60 fps, ~3.8 W at the title |
+| fonts | Proton ships `cour.ttf` + `msgothic.ttc`: menus, dialogue (Courier New) and the JP edition's text with furigana render cleanly | same |
+| controls (SE) | Steam Input Gamepad + the SE's own XB layout: A attack, B jump, Y magic / sword, X examine, RT switch character, LT quick-heal, Start menu, LB follow mode, RB magic use, right stick spells 1-4, RS click spellbook; View, L3, Pause, POV unbound | + nav: View = hints, L3 = world map (`mod.input.gamepad()`) |
+| controls (2012) | Steam's default layout sends WASD: wrong for this game (arrows / X C Z / Enter / F1-F6), and no pad reaches DirectInput | same — pick Steam's **Gamepad** layout; the game's own pad defaults then: A heal item, B jump, X attack, Y magic, LB spellbook, View POV, L3 switch character, R3 menu (remap in Options → Gamepad Setup).  The owner's own "FS Deck" keyboard layout (workshop 3741390629) also works |
+
+### Why there's no music, and the focus bug (both editions)
+Retail writes each track's WMA resource to `%TEMP%\lizXXXX.wma` and DirectShow-`RenderFile`s it (port `sound_dev.c`
+0x5bc150 / 0x5bab10).  Proton has no WMA decoder (its gst-libav links libavcodec.so.58, absent from the Steam runtime),
+and its media converter answers the unknown ASF with a placeholder **video** stream (`shadercache/1381770/
+placeholder-video-used`).  quartz renders it into a top-level "ActiveMovie Window" per track; gamescope focuses that
+window, so keys / pad go to it, never to the game (unmapping it by hand gave the game the focus).  The loader's
+`core/bgmfix.c` (on under Wine): every `RenderFile` → `IVideoWindow` AutoShow / Visible off; a `.wma` → its FNV-1a-64
+→ `oss_bgm\<hex>.ogg` when present (the launcher's setup makes them once with the system ffmpeg: ~45 s, 123 MB on the
+SE; `steamdeck/bgm_transcode.py` is the reference).  Proton's GStreamer has ogg / vorbis.  Measured: music RMS ~600
+(was 0), no ActiveMovie window, `mod.game.sound.bgmfix()` counters.
+
+### Power and smoothness (APU W on AC, gameplay, Archmage's Tower bedroom, 15 s averages)
+| configuration | ticks/s | presents/s | APU W | game CPU |
+|---|---|---|---|---|
+| loader, 60 Hz, fps auto | 62.6 | 59.6 | 4.19 | 117 % |
+| loader, 60 Hz, fps 60 (no interpolation) | 62.5 | 60 | 4.49 | 117 % |
+| loader, 40 Hz, fps auto | 62.5 | 40.0 | 4.05 | 81 % |
+| loader, 40 Hz, TDP 4 W | 62.3 | 40.0 | 3.75 | 82 % |
+| loader, 60 Hz, TDP 4 W | 62.7 | 60.0 | 4.65 | 117 % |
+| loader, 60 Hz, TDP 3 W | 63.0 | **49.1** | 3.22 | 166 % |
+| loader + `renderer=no3d`, 60 Hz | 62.5 | 60.0 | 4.48 | **76 %** |
+| loader + no3d, 60 Hz, TDP 3 W | 62.5 | 56.0 | 3.22 | 120 % |
+| **loader + no3d, 40 Hz, TDP 3 W** | **62.4** | **40.0** | **3.30** | 74 % |
+| stock, title (uncapped) | — | ~460 | 11.6 | 129 % |
+
+`renderer=no3d` = Wine's software DirectDraw (prefix `AppDefaults\<exe>\Direct3D`): the game is pure DirectDraw and the
+loader presents through D3D11 / DXVK, so wined3d's GPU path (a CS thread at ~31 % + a readback per frame) is wasted.
+The game itself is CPU-bound software rendering (main thread ~68 %).
+
+### Recommended settings
+- **Smoothest (default):** the launcher's defaults — borderless, sharp, 16:10, frame rate auto, vsync on, 60 Hz, no
+  frame limit, TDP untouched.  The game logic stays at its 62.5 ticks/s; every vblank shows a blended frame.
+- **Most pixel-exact:** 1280×800 is 5/3 of 768×480, so the 16:10 view fills the panel at ONE uniform scale with no
+  borders; sharp-bilinear (integer prescale, linear only across texel edges) is the crispest possible at 5/3.  An
+  integer scale is only 1× (tiny) — `Scaling: pixel` gives that.  Leave Steam's scaling filter alone (the window is
+  already 1280×800: no compositor scaling).
+- **Battery:** 40 Hz (QAM refresh) + TDP 3 W + the software renderer: full game speed, 40 interpolated fps, 3.3 W APU
+  (vs 4.2).  TDP 3 W at 60 Hz drops frames.  Absolute battery draw: not measured (on AC the Deck has no system sensor).
+- Vanilla on the Deck: not playable as is (no music, the game window never focused).  GE-Proton ships WMA decoding and
+  may play the music (untested here); the focus bug follows the music path, so it may go with it.
+
+### Install for players
+`FortuneSummonersModLauncher` (Linux build; the loader DLL embedded; `tools/release_linux.sh`): Desktop Mode → run it →
+*Install* (or `FortuneSummonersModLauncher --setup` in Konsole) → Return to Gaming Mode → **Fortune Summoners Mods** in
+the library (Non-Steam).  Setup, per installed edition: `version.dll` + `realver.dll` (the prefix's, else Proton's
+`files/lib/wine/i386-windows/version.dll`), the prefix's `DllOverrides version=native,builtin` and
+`Direct3D renderer=no3d` per exe (`user.reg.oss-backup` once), `oss_bgm\` (ffmpeg), the Deck defaults in
+`oss_loader.cfg` if missing, the default mods (SE: every registry mod but `autoload` / `ennse_voice`; 2012: dashboard,
+trainer), a copy of itself + menu entry, the Steam shortcut (`shortcuts.vdf.oss-backup`; Steam reads it at start).
+Game Mode screen: Play English / Play Japanese (→ Steam's chooser) / Play the 2012 edition / Play stock / Mods / Settings
+(display, scaling, aspect, frame rate, vsync, music fix, renderer, rebuild music) / Update mods.  **Safe boot:** hold
+L1 while the game starts = no mods this run (built-ins stay: without bgmfix the game is unusable under Proton).
+
+Tested on the owner's Deck 2026-12-06: `--setup` over ssh on both editions (62 / 46 tracks found, mods from the
+registry, shortcut), Steam restart → the shortcut opens the Game Mode screen full screen, Settings, Play English →
+Steam's chooser → modded boot; the recettear mod's first-time consent dialog shows focused (its default button is No;
+Yes = `Y` / D-pad left + A through xalia — not tried with the real pad), its setup found the Deck's Recettear and
+converted; all 7 mods load (dashboard display nav recettear testroom trainer wardrobe); JP edition boots with them.
+
+### Open / human queue
+1. With your hands on the Deck: the real controls in the SE (A / B / Y / X / RT / LT / Start…), nav's View / L3, the
+   recettear consent dialog with the pad, safe boot with the real L1 (tested with a uinput pad: caught at ~1.15 s).
+2. The 2012 edition with Steam's Gamepad layout on the Deck (verified under wine only: DirectInput 7 enumerates an
+   Xbox pad and the Gamepad pages unlock).  A recommended-buttons writer for its `config.dat` (like Recettear's
+   recet.ini) needs the pad-binding option ids: not done.
+3. Unplugged battery draw for the recommended configs (`tools/deck/deck power --secs 300` → `bat_w`).
+4. Mods published: `nav` is unreleased (the launcher installs registry mods only; it was copied by hand on the owner's
+   Deck), `display` 0.1.1 (defers to oss_loader.cfg) not released; no launcher / loader release made.
+5. Listening: music loops with the Ogg (the game's own Stop / SetPositions / Run on the GStreamer graph) — not heard.

@@ -74,3 +74,20 @@ voice=1
 # Auto-loading a save at boot is now the `autoload` MOD (in the sotes-mods repo), not a core flag:
 # install it and set its `slot` in the mod's config (oss_mods.cfg / the launcher).  It drives the
 # menus via the loader's mod.game.save op.  (Reaching gameplay in dev tests = drop that mod in mods\.)
+
+# ── Steam Deck / Wine / Proton (docs/STEAMDECK.md) ──
+# The game's music under Wine / Proton: Proton can't decode the BGM's WMA and opens a stray video window that steals
+# the focus.  auto = on under Wine: plays oss_bgm\<hash>.ogg (made by the launcher's setup) and hides that window.
+# bgmfix=auto|on|off ; bgmfix_ogg=1 (the Ogg redirect) ; bgmfix_hide_video=1
+bgmfix=auto
+# Takeover scaling by name (the launcher writes it; wins over ddraw_integer): sharp | pixel | smooth
+#ddraw_filter=sharp
+# vsync for the takeover present (1 / 0)
+#vsync=1
+# Pad buttons held → keys the GAME reads (DirectInput), e.g. padkeys=BACK:H,LS:M.  Buttons: UP DOWN LEFT RIGHT START
+# BACK LS RS LB RB A B X Y; keys: A-Z 0-9 F1-F12 TAB ENTER SPACE ESC.
+#padkeys=
+# Safe boot: hold L1 (any XInput pad) or Shift while the game starts = no mods this run.  safeboot_ms = how long to
+# watch for it under Wine (Steam Input reports the held button ~1.1 s after start on the Deck).
+safeboot=1
+#safeboot_ms=2500

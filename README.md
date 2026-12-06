@@ -82,6 +82,13 @@ Launch normally. `oss_modloader.log` (beside the exe) records each mod loaded.
 [`oss_loader.cfg.example`](oss_loader.cfg.example)). `skip_launcher=1` auto-dismisses the
 game's `#32770` launcher for a hands-free boot (OFF by default — end users click Launch).
 
+## Steam Deck / Linux
+
+The Linux launcher (`tools/release_linux.sh` → `build/dist/FortuneSummonersModLauncher`, the loader embedded) sets up
+both Steam editions under Proton with no launch options, fixes the music and the window focus (Proton can't play the
+game's WMA music), adds a **Fortune Summoners Mods** Game Mode screen to Steam.  Results, recommended settings,
+power numbers: [`docs/STEAMDECK.md`](docs/STEAMDECK.md).
+
 ## Writing a mod
 
 See [`docs/MOD-FORMAT.md`](docs/MOD-FORMAT.md). The smallest mod is
