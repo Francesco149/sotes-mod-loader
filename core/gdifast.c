@@ -12,7 +12,7 @@
 // pentagram, same glow pens; dibdrv_PolyPolyline was the next 14 %).  Deck A/B, the same fight: off = dips to 40 fps,
 // 9.25 W APU; on = 57–60 fps, 7.26 W.  Taken only for a solid pen wider than 1 px, R2_COPYPEN, MM_TEXT, GM_COMPATIBLE, no origin shift
 // and a rectangular clip (and for Arc start == end: the full ellipse); everything else goes to GDI.
-// gdi_fastarc = auto (Wine only, default) | on | off.
+// gdi_fastarc = on (default, every platform) | off.
 
 #include "gdifast.h"
 #include "bgmfix.h"
@@ -251,9 +251,11 @@ static int hook(HMODULE m, const char *name, void *det, void **orig) {
 }
 
 void gdifast_early_init(void) {
-    const char *m = config_get_str("gdi_fastarc", "auto");
+    // On everywhere by default: low-end PCs drop frames on the same circles (owner).  On Windows the surface DC
+    // may not be a DIB: Arc then takes the FillRgn ring, Polyline GDI's own path.
+    const char *m = config_get_str("gdi_fastarc", "on");
     int wine = bgmfix_under_wine();
-    int on = !_stricmp(m, "on") || !strcmp(m, "1") ? 1 : !_stricmp(m, "off") || !strcmp(m, "0") ? 0 : wine;
+    int on = !_stricmp(m, "off") || !strcmp(m, "0") ? 0 : 1;   // on / auto / anything else = on
     if (!on) { ml_log("[gdifast] off (gdi_fastarc=%s, wine=%d)", m, wine); return; }
     MH_STATUS s = MH_Initialize();
     if (s != MH_OK && s != MH_ERROR_ALREADY_INITIALIZED) { ml_log("[gdifast] MH_Initialize failed (%d)", s); return; }
