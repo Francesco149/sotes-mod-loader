@@ -172,6 +172,52 @@ static int load_lua_dir(const char *dirname) {
     return 1;
 }
 
+// ── safe boot: hold L1 (any XInput pad: the Deck's controls under Proton) or Shift while the game starts = a one-time
+// run with no mods (the loader's built-ins stay: under Proton the music / focus fix is what makes the game usable).
+// The rescue when a mod breaks the game; the launcher's Play stock is the one for the loader itself.  Under Proton
+// Steam Input reports the held button only after ~1.1 s (Deck, measured): poll safeboot_ms (2500) — on the loader thread, after the early patches, so the game's boot isn't held.
+typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } sb_xpad_t;
+typedef struct { DWORD packet; sb_xpad_t pad; } sb_xstate_t;
+typedef DWORD (WINAPI *PFN_SbXGetState)(DWORD, sb_xstate_t *);
+static int g_safe;
+static int safe_boot_held(void) {
+    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { ml_log("[loader] safe boot: Shift held"); return 1; }
+    static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" };
+    PFN_SbXGetState get = NULL;
+    const char *dll = "";
+    for (unsigned d = 0; d < sizeof dlls / sizeof *dlls && !get; d++) {
+        HMODULE x = LoadLibraryA(dlls[d]);
+        if (x && (get = (PFN_SbXGetState)(void *)GetProcAddress(x, "XInputGetState"))) dll = dlls[d];
+    }
+    if (!get) return 0;
+    // Wine finds controllers on a background thread and a pad's state arrives with its next report: poll <= 600 ms,
+    // 300 ms of it after the first pad answers; native XInput answers at once (one pass).
+    HMODULE nt = GetModuleHandleA("ntdll.dll");
+    int wine = nt && GetProcAddress(nt, "wine_get_version") != NULL;
+    DWORD t0 = GetTickCount(), rc[4] = { 0 }, seen = 0, lim = (DWORD)config_get_int("safeboot_ms", 2500);   // Deck: L1 seen at ~1.1 s
+    for (;;) {
+        int any = 0;
+        for (DWORD i = 0; i < 4; i++) {
+            sb_xstate_t st;
+            rc[i] = get(i, &st);
+            if (rc[i] == 0) {
+                any = 1;
+                if (st.pad.buttons & 0x0100) {   // XINPUT_GAMEPAD_LEFT_SHOULDER
+                    ml_log("[loader] safe boot: L1 held on pad %lu (%s, %lu ms)", (unsigned long)i, dll, (unsigned long)(GetTickCount() - t0));
+                    return 1;
+                }
+            }
+        }
+        if (any && !seen) seen = GetTickCount();
+        if (!wine || GetTickCount() - t0 > lim) break;   // the full window: Steam Input reports late, not when the pad appears
+        (void)seen;
+        Sleep(20);
+    }
+    ml_log("[loader] safe boot: no L1 (%s; pads %lu %lu %lu %lu; %lu ms)", dll, (unsigned long)rc[0], (unsigned long)rc[1],
+           (unsigned long)rc[2], (unsigned long)rc[3], (unsigned long)(GetTickCount() - t0));
+    return 0;
+}
+
 // Scan mods\ once: native *.dll files + directories that hold an init.lua.  Runs on
 // a worker thread (never DllMain — LoadLibrary there risks loader-lock deadlock),
 // spawned from attach so it starts once the loader lock frees: late enough to be
@@ -181,6 +227,7 @@ static DWORD WINAPI loader_thread(void *unused) {
 
     config_load(g_gamedir);   // oss_loader.cfg (skip_launcher etc.), before the executor arms
     mem_init();               // host base / PE ImageBase / ASLR delta — the early phase needs mem_reloc
+
 
     // Early-boot phase: BEFORE the game's own boot code runs, some patches must land (the built-in
     // Japanese voice restore seeds the bank + fixes the monster-SFX registrar before the sound-def
@@ -195,7 +242,10 @@ static DWORD WINAPI loader_thread(void *unused) {
     // thread, before the game boots) with the smaller early vtable (oss_early_api) — same phase as
     // the built-in voice restore.  This also loads the native mods and defers each OssModInit to the
     // safepoint (the Lua-directory scan stays below, after the Lua host is up).
-    int nn = scan_native_mods_early();
+    // Safe boot (after the early patches: the voice fix races the game's registrar by ~40 ms): no mods this run.
+    g_safe = config_get_bool("safeboot", 1) && safe_boot_held();
+    if (g_safe) ml_log("[loader] safe boot — no mods this run (the loader's built-ins stay: music fix, display)");
+    int nn = g_safe ? (oss_early_waiter_start(), 0) : scan_native_mods_early();
 
     prof_enable(config_get_bool("profile", 0));  // opt-in per-frame profiler (dev; profile=1)
 
@@ -219,6 +269,10 @@ static DWORD WINAPI loader_thread(void *unused) {
     WIN32_FIND_DATAA fd;
     HANDLE h = FindFirstFileA(pat, &fd);
     int nl = 0;
+    if (g_safe) {
+        if (h != INVALID_HANDLE_VALUE) FindClose(h);
+        h = INVALID_HANDLE_VALUE;
+    }
     if (h == INVALID_HANDLE_VALUE) {
         // No mods\ folder at all (renamed/missing) — still arm the executor + UI below.  The
         // built-in QoL (focus-keep, launcher dismiss, the overlay/UI) is independent of any mods.
