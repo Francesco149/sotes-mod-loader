@@ -7,6 +7,7 @@ extern "C" {
 struct lua_State;
 int  di_install(void);                 // engine thread, after MH_Initialize; 1 = armed
 void di_frame(void);                   // engine thread, once per frame (frame hook)
+void di_set_padkeys(const char *spec);   // oss_loader.cfg padkeys: "BACK:H,LS:M" (XInput button → DIK held)
 void di_auto(unsigned char dik, int on); // engine thread, before di_frame: a loader-owned hold (separate from scripts / input.hold)
 void di_push_lua(struct lua_State *L);
 // Keyboard capture (any thread): while on, the game sees NO real keys (levels zero, buffered events dropped) — the UI

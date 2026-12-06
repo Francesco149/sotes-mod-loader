@@ -292,6 +292,7 @@ static void install_safepoint_hook(void) {   // runs on the MAIN thread (in the 
     if (MH_EnableHook(va) != MH_OK) { ml_log("[exec] MH_EnableHook failed"); return; }
     g_armed = 1;
     if (config_get_bool("input_inject", 1)) g_input_on = di_install();   // mod.input (dinput, any build)
+    if (g_input_on) di_set_padkeys(config_get_str("padkeys", ""));       // pad buttons → keys (Steam Deck: BACK:H,LS:M)
     // ddraw capture / re-present backend (ddraw_present.cpp) rides the same hook.  The screen-ctx
     // layout (+0x164 mode, +0x16c back-buffer object) is verified on the SE builds; opt-out ddraw=0.
     g_capture_on = config_get_bool("ddraw", 1);   // ctx layout verified on enold + ense-en + ense-jp (sml probe 2026-11-24)
