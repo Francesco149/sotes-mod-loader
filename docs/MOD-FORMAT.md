@@ -546,6 +546,22 @@ Examples: `../sotes-mods/mods/display`, `mods/wardrobe`; test page `tests/mods/o
 next draw decodes its sheet again, from the resource overlay if a mod replaced the DATA — how the wardrobe recolours a
 character's palette live.  `sprites.bank(i).slot` = the slot's address.
 
+## The pad (api 1.17) — `mod.input.gamepad()`
+
+The Steam Deck has no keyboard: a hotkey a mod reads with GetAsyncKeyState needs a pad button too.  XInput (Steam
+Input's virtual pad under Proton, Xbox pads on Windows); polled once per frame, only when called.
+```lua
+mod.input.gamepad() -> nil (no pad) | {lx, ly, rx, ry (-1..1, up = +), lt, rt (0..1), buttons, pressed, slot}
+                    -- pressed = went down this frame; bits = mod.input.XPAD
+mod.input.XPAD = {UP DOWN LEFT RIGHT START BACK LS RS LB RB A B X Y}
+```
+The SE's own pad layout leaves **BACK (View)** and **LS (L3)** unbound (`nav`: View = hints, L3 = world map).
+Game-bound keys can also come from the pad without a mod: `oss_loader.cfg padkeys = BACK:H,LS:M` (a button held = that
+key held, through mod.input's DirectInput layer — the game sees it; GetAsyncKeyState doesn't).
+
+`mod.game.sound.bgmfix()` (1.17) -> {active, redirect, hide, have_dir, redirected, passthrough, missing, windows_hidden,
+last_key, last_file, wine}: the Wine / Proton music fix (docs/STEAMDECK.md).
+
 ## The graphics layer (api 1.14) — `mod.gfx`
 
 Widescreen, high refresh and the display (loader `core/gfx.c` + `core/ddraw_present.cpp`; SE editions EN / JP; the
@@ -563,6 +579,8 @@ mod.gfx.info() -> {
   wide, wide_capable,              -- the view is wider than 640 / the back buffer was made wide at boot
   client_w, client_h, present_fps, monitor = {w, h, hz},
   interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
+  cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) the keys oss_loader.cfg sets: a mod's
+                                   -- unset settings should defer to them (the Steam Deck launcher writes them there)
   stats = {remapped, stretched, world, copy_out, side_saves, side_restores} }
 mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
 mod.gfx.monitor() -> {w, h, hz}
