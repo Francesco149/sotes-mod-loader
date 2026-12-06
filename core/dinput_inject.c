@@ -18,6 +18,8 @@
 #include <windows.h>
 #include <dinput.h>
 #include <string.h>
+#include <stdlib.h>
+#include <math.h>
 
 #include "MinHook.h"
 #include "lua.h"
@@ -36,6 +38,7 @@ static seg_t g_seg[MAXSEG];
 static int g_sh, g_sn;                    // head, count
 static uint8_t g_hold[256];               // persistent holds (input.hold / release)
 static uint8_t g_auto[256];               // loader-owned holds (di_auto: e.g. the dialogue skip) — not cleared by input.clear
+static uint8_t g_padk[256];               // padkeys: pad buttons held → keys (oss_loader.cfg padkeys=BACK:H,LS:M)
 static uint8_t g_level[256], g_prev[256]; // this frame's scripted level, last frame's
 static int g_active;                      // a script or hold is (or was this frame) driving input
 static uint32_t g_seq;
@@ -51,11 +54,109 @@ static void enqueue(DWORD ofs, DWORD data) {
     g_qn++;
 }
 
+// ── XInput pad: mod.input.gamepad() + padkeys ─────────────────────────────────────────────────────────────────────
+// Retail reads pads through DirectInput (SE: an Xbox-style default layout; no right stick beyond spells 1-4, nothing on
+// View / L3).  XInput sees Steam Input's virtual pad (the Deck's controls under Proton) and Xbox pads on Windows.
+// Polled lazily once per frame, only when used (a mod calls gamepad() or padkeys is set).  An empty slot is slow to
+// query natively: with no pad the slots are rescanned every 2 s.  (From ../recettear-mod-loader core/input.c.)
+typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } xpad_t;
+typedef struct { DWORD packet; xpad_t pad; } xstate_t;
+typedef DWORD (WINAPI *PFN_XGetState)(DWORD, xstate_t *);
+static PFN_XGetState g_xget;
+static int      g_xtried, g_xslot = -1, g_xok;
+static uint32_t g_xframe = ~0u;
+static DWORD    g_xscan;
+static xpad_t   g_xpad;
+static WORD     g_xprev, g_xpressed;
+static struct { WORD mask; uint8_t dik; } g_pk[16];
+static int g_npk;
+
+static void xinput_poll(void) {
+    uint32_t f = exec_frame();
+    if (g_xframe == f) return;
+    g_xframe = f;
+    if (!g_xtried) {
+        g_xtried = 1;
+        static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" };
+        for (unsigned d = 0; d < sizeof dlls / sizeof *dlls && !g_xget; d++) {
+            HMODULE x = LoadLibraryA(dlls[d]);
+            if (x) g_xget = (PFN_XGetState)(void *)GetProcAddress(x, "XInputGetState");
+            if (g_xget) ml_log("[input] gamepad: XInput via %s", dlls[d]);
+        }
+        if (!g_xget) ml_log("[input] gamepad: no XInput DLL");
+    }
+    g_xok = 0;
+    if (!g_xget) return;
+    xstate_t st;
+    if (g_xslot >= 0 && g_xget((DWORD)g_xslot, &st) == 0) g_xok = 1;
+    else {
+        if (g_xslot >= 0) { ml_log("[input] gamepad: pad %d gone", g_xslot); g_xslot = -1; g_xscan = GetTickCount(); }
+        else if (g_xscan && GetTickCount() - g_xscan < 2000) return;
+        g_xscan = GetTickCount();
+        for (int i = 0; i < 4 && !g_xok; i++)
+            if (g_xget((DWORD)i, &st) == 0) { g_xslot = i; g_xok = 1; ml_log("[input] gamepad: pad %d", i); }
+        if (!g_xok) return;
+    }
+    g_xpad = st.pad;
+    g_xpressed = (WORD)(st.pad.buttons & ~g_xprev);
+    g_xprev = st.pad.buttons;
+}
+
+static const struct { const char *n; int v; } XPAD[] = {
+    { "UP", 0x1 }, { "DOWN", 0x2 }, { "LEFT", 0x4 }, { "RIGHT", 0x8 }, { "START", 0x10 }, { "BACK", 0x20 },
+    { "LS", 0x40 }, { "RS", 0x80 }, { "LB", 0x100 }, { "RB", 0x200 }, { "A", 0x1000 }, { "B", 0x2000 },
+    { "X", 0x4000 }, { "Y", 0x8000 } };
+// letters / digits / F1..F12 / a few names → DIK
+static int dik_of(const char *k) {
+    static const char row1[] = "QWERTYUIOP", row2[] = "ASDFGHJKL", row3[] = "ZXCVBNM";
+    if (!k[1]) {
+        char c = (char)(k[0] & ~0x20);
+        const char *p;
+        if ((p = strchr(row1, c)) && c) return 0x10 + (int)(p - row1);
+        if ((p = strchr(row2, c)) && c) return 0x1E + (int)(p - row2);
+        if ((p = strchr(row3, c)) && c) return 0x2C + (int)(p - row3);
+        if (k[0] >= '1' && k[0] <= '9') return 0x02 + k[0] - '1';
+        if (k[0] == '0') return 0x0B;
+    }
+    if ((k[0] == 'F' || k[0] == 'f') && k[1] >= '1' && k[1] <= '9') {
+        int n = atoi(k + 1);
+        if (n >= 1 && n <= 10) return 0x3B + n - 1;
+        if (n == 11) return 0x57;
+        if (n == 12) return 0x58;
+    }
+    if (!_stricmp(k, "TAB")) return 0x0F;
+    if (!_stricmp(k, "ENTER") || !_stricmp(k, "RETURN")) return 0x1C;
+    if (!_stricmp(k, "SPACE")) return 0x39;
+    if (!_stricmp(k, "ESC") || !_stricmp(k, "ESCAPE")) return 0x01;
+    return 0;
+}
+// "BACK:H,LS:M" — a pad button held = that key held (through the same DirectInput layer as mod.input)
+void di_set_padkeys(const char *spec) {
+    g_npk = 0;
+    if (!spec || !*spec) return;
+    char buf[256]; lstrcpynA(buf, spec, sizeof buf);
+    for (char *tok = strtok(buf, ", ;"); tok && g_npk < 16; tok = strtok(NULL, ", ;")) {
+        char *c = strchr(tok, ':'); if (!c) c = strchr(tok, '=');
+        if (!c) continue;
+        *c = 0;
+        int mask = 0, dik = dik_of(c + 1);
+        for (unsigned i = 0; i < sizeof XPAD / sizeof XPAD[0]; i++) if (!_stricmp(tok, XPAD[i].n)) mask = XPAD[i].v;
+        if (mask && dik) { g_pk[g_npk].mask = (WORD)mask; g_pk[g_npk].dik = (uint8_t)dik; g_npk++; }
+        else ml_log("[input] padkeys: '%s:%s' not understood (buttons UP DOWN LEFT RIGHT START BACK LS RS LB RB A B X Y; keys A-Z 0-9 F1-F12 TAB ENTER SPACE ESC)", tok, c + 1);
+    }
+    ml_log("[input] padkeys: %d binding(s) from '%s'", g_npk, spec);
+}
+
 // ENGINE THREAD, once per frame (the frame hook): advance the script, latch levels, queue edges.
 void di_frame(void) {
     memcpy(g_prev, g_level, 256);
     int any = 0;
-    for (int i = 0; i < 256; i++) { g_level[i] = g_hold[i] | g_auto[i]; any |= g_level[i]; }
+    if (g_npk) {
+        xinput_poll();
+        memset(g_padk, 0, sizeof g_padk);
+        if (g_xok) for (int i = 0; i < g_npk; i++) if (g_xpad.buttons & g_pk[i].mask) g_padk[g_pk[i].dik] = 0x80;
+    }
+    for (int i = 0; i < 256; i++) { g_level[i] = g_hold[i] | g_auto[i] | g_padk[i]; any |= g_level[i]; }
     if (g_sn) {
         seg_t *s = &g_seg[g_sh];
         for (int i = 0; i < s->nkeys; i++) g_level[s->keys[i]] = 0x80;
@@ -204,8 +305,35 @@ static int l_stats(lua_State *L) {
     lua_pushnumber(L, g_n_reacq); lua_setfield(L, -2, "reacquired");   // a UI text field owns the keyboard
     return 1;
 }
+static void stick(lua_State *L, int x, int y, int dz, const char *nx, const char *ny) {
+    double fx = x / 32767.0, fy = y / 32767.0, m = sqrt(fx * fx + fy * fy), d = dz / 32767.0;
+    if (m <= d) fx = fy = 0;
+    else { double k = (m > 1 ? 1 : m) - d; k /= (1 - d) * m; fx *= k; fy *= k; }
+    lua_pushnumber(L, fx); lua_setfield(L, -2, nx);
+    lua_pushnumber(L, fy); lua_setfield(L, -2, ny);
+}
+static double trig(int v) { return v <= 30 ? 0 : (v - 30) / 225.0; }
+// mod.input.gamepad() -> nil (no XInput pad) | {lx, ly, rx, ry (-1..1, up = +), lt, rt (0..1), buttons, pressed (went
+// down this frame; bits = mod.input.XPAD), slot}
+static int l_gamepad(lua_State *L) {
+    xinput_poll();
+    if (!g_xok) { lua_pushnil(L); return 1; }
+    lua_createtable(L, 0, 9);
+    stick(L, g_xpad.lx, g_xpad.ly, 7849, "lx", "ly");
+    stick(L, g_xpad.rx, g_xpad.ry, 8689, "rx", "ry");
+    lua_pushnumber(L, trig(g_xpad.lt)); lua_setfield(L, -2, "lt");
+    lua_pushnumber(L, trig(g_xpad.rt)); lua_setfield(L, -2, "rt");
+    lua_pushinteger(L, g_xpad.buttons); lua_setfield(L, -2, "buttons");
+    lua_pushinteger(L, g_xpressed); lua_setfield(L, -2, "pressed");
+    lua_pushinteger(L, g_xslot); lua_setfield(L, -2, "slot");
+    return 1;
+}
 void di_push_lua(lua_State *L) {
     lua_newtable(L);
+    lua_pushcfunction(L, l_gamepad); lua_setfield(L, -2, "gamepad");
+    lua_newtable(L);
+    for (unsigned i = 0; i < sizeof XPAD / sizeof XPAD[0]; i++) { lua_pushinteger(L, XPAD[i].v); lua_setfield(L, -2, XPAD[i].n); }
+    lua_setfield(L, -2, "XPAD");
     lua_pushcfunction(L, l_push);    lua_setfield(L, -2, "push");
     lua_pushcfunction(L, l_hold);    lua_setfield(L, -2, "hold");
     lua_pushcfunction(L, l_release); lua_setfield(L, -2, "release");
