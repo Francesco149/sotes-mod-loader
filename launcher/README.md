@@ -46,6 +46,9 @@ Recettear loader's launcher (`core/src/steam.rs`, `core/src/bgm.rs`, `gui/src/{p
   entry, and the "Fortune Summoners Mods" Steam shortcut (`--gamemode`, our own artwork from
   `gui/assets/make_art.py`; backup `shortcuts.vdf.oss-backup` once). `--registry URL|PATH` overrides the sources.
   Nothing is ever written under the game's `user/` (Steam Cloud).
+  The 2012 edition gets only `dashboard` + `trainer` (`platform::CLASSIC_MODS`; the rest need the SE), its default
+  cfg without `aspect` / `fps`, and a note to pick Steam's 'Gamepad' controller layout (Steam's default sends WASD).
+  Rewrites of `oss_loader.cfg` keep its comments, layout and unknown keys (`KvFile::merge_into`).
 - **Game Mode** (`--gamemode`, or any gamescope session): Play English / Play Japanese (the SE: Steam asks which) /
   Play the 2012 edition — each `steam steam://rungameid/<appid>`, then the launcher closes; Play stock (parks
   `version.dll` as `version.dll.oss-off` in every game folder; the next modded play restores it); Mods on / off

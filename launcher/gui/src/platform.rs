@@ -34,6 +34,31 @@ aspect=16:10
 fps=auto
 ";
 
+/// The 2012 edition's default `oss_loader.cfg`: [`DEFAULT_LOADER_CFG`] without the keys its build lacks
+/// (no widescreen / high refresh).
+pub fn default_loader_cfg(classic: bool) -> String {
+    DEFAULT_LOADER_CFG
+        .lines()
+        .filter(|l| !(classic && CLASSIC_NO_KEYS.iter().any(|k| l.trim_start().starts_with(&format!("{k}=")))))
+        .map(|l| format!("{l}\n"))
+        .collect()
+}
+
+/// `oss_loader.cfg` keys that do nothing on the 2012 edition.
+pub const CLASSIC_NO_KEYS: &[&str] = &["aspect", "fps"];
+
+/// The 2012 edition's default mods (the others need the Special Edition).
+pub const CLASSIC_MODS: &[&str] = &["dashboard", "trainer"];
+
+/// Steam Input for the 2012 edition (its default Deck layout is keyboard + mouse).
+pub const CLASSIC_PAD_NOTE: &str =
+    "2012 edition: in Steam pick the controller layout 'Gamepad' (the game's own pad support) — Steam's default sends WASD keys";
+
+/// The 2012 edition's folder (`sotes.exe` without the SE's `sotes_en.exe`).
+pub fn is_classic(g: &GameDir) -> bool {
+    g.has_exe("sotes.exe") && !g.has_exe("sotes_en.exe")
+}
+
 /// The mods the setup installs: every mod of the sources with a release, except these.
 pub const SETUP_SKIP_MODS: &[&str] = &[
     "autoload",    // a dev tool (reloads mods on change)
@@ -260,12 +285,12 @@ pub fn on_deck() -> bool {
     in_gamescope() || std::env::var_os("SteamDeck").is_some() || Path::new("/etc/steamos-release").exists()
 }
 
-/// Write [`DEFAULT_LOADER_CFG`] when the game has no `oss_loader.cfg` yet (Linux).  Returns whether it wrote.
+/// Write the default cfg ([`default_loader_cfg`]) when the game has no `oss_loader.cfg` yet (Linux).  Returns whether it wrote.
 pub fn write_default_cfg(g: &GameDir) -> Result<bool> {
     if cfg!(windows) || g.oss_loader_cfg().exists() {
         return Ok(false);
     }
-    std::fs::write(g.oss_loader_cfg(), DEFAULT_LOADER_CFG)?;
+    std::fs::write(g.oss_loader_cfg(), default_loader_cfg(is_classic(g)))?;
     Ok(true)
 }
 
