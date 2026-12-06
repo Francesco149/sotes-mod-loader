@@ -203,5 +203,5 @@ converted; all 7 mods load (dashboard display nav recettear testroom trainer war
 3. Unplugged battery draw for the recommended configs (`tools/deck/deck power --secs 300` → `bat_w`).
 4. Released 2026-12-06: loader v0.1.0 (`sotes-mod-loader-0.1.0.zip` + `FortuneSummonersModLauncher`, `tools/release.py`;
    Windows install path checked headless on the test box: registry → nav → proxy → launch), mods nav 0.1.0 and
-   display 0.1.1 (`../sotes-mods` `tools/release_mod.py`); loader v0.1.1 (round 3 smoothness, api 1.18).
+   display 0.1.1 (`../sotes-mods` `tools/release_mod.py`); loader v0.1.1 (round 3 smoothness, api 1.18), v0.1.2 (sprite_fastconv; a mod whose source game is missing stays off quietly).
 5. Listening: music loops with the Ogg (the game's own Stop / SetPositions / Run on the GStreamer graph) — not heard.
