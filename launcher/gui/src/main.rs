@@ -141,6 +141,9 @@ struct Smoke {
     game: Option<String>,
     registry: Option<String>,
     install: Option<String>,
+    /// `--proxy`: the Launch tab's "Install / repair proxy"; `--launch`: its "Launch game" (release checks).
+    proxy: bool,
+    launch: bool,
     user_files: BTreeMap<String, PathBuf>,
 }
 
@@ -1138,6 +1141,19 @@ impl App {
             }
         }
 
+        if let Some(g) = self.game.clone() {
+            if s.proxy {
+                match self.proxy_installer().install(&g) {
+                    Ok(st) => { self.proxy = Some(st); out += &format!("[smoke] proxy: {st:?} (loader {})\n", self.loader_dll); }
+                    Err(e) => out += &format!("[smoke] proxy FAIL: {e:#}\n"),
+                }
+            }
+            if s.launch {
+                self.launch_game(&g);
+                out += &format!("[smoke] launch: {}\n", self.status);
+            }
+        }
+
         out += "[smoke] window + GL + egui init OK (reached update); closing\n";
         print!("{out}");
         let _ = std::io::stdout().flush();
@@ -1263,6 +1279,8 @@ fn main() -> eframe::Result<()> {
         game: arg_after("--game"),
         registry: arg_after("--registry"),
         install: arg_after("--install"),
+        proxy: args.iter().any(|a| a == "--proxy"),
+        launch: args.iter().any(|a| a == "--launch"),
         user_files,
     });
 

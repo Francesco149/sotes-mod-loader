@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""release.py — the player's downloads (same shape as the Recettear loader's):
+build/dist/sotes-mod-loader-<version>.zip (Windows) and build/dist/FortuneSummonersModLauncher (Linux / Steam Deck:
+one file, the loader DLL embedded; upload it as its own release asset so
+https://github.com/Francesco149/sotes-mod-loader/releases/latest/download/FortuneSummonersModLauncher works).
+
+  tools/release.py [--no-build]
+
+Zip contents: sotes-launcher.exe (launcher/, 64-bit; installs the version.dll beside it), version.dll (core/, the
+loader), README.txt, LICENSES/.  No game files, no mods (the launcher installs those from the registry).
+Version = OSS_ML_VERSION (core/loader_internal.h).  Builds every part first (nix devshells) unless --no-build.
+"""
+import argparse, hashlib, os, re, shutil, subprocess, sys, zipfile
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+EXE = os.path.join(ROOT, "launcher", "target", "x86_64-pc-windows-gnu", "release", "sotes-launcher.exe")
+LINUX = os.path.join(ROOT, "launcher", "target", "x86_64-unknown-linux-gnu", "release", "sotes-launcher")
+DLL = os.path.join(ROOT, "build", "version.dll")
+
+README = """SotES Mod Loader {ver}
+======================
+
+Mods for Fortune Summoners: Secret of the Elemental Stone (Steam: the Special Edition, English and Japanese, and
+the 2012 English release).  You need your own copy of the game.  Website: https://francesco149.github.io/sotes-mod-loader/
+
+Install (Windows)
+  1. Unzip this folder anywhere (not inside the game folder).
+  2. Run sotes-launcher.exe.  It finds the Steam install (Auto-detect); otherwise Browse to the game folder.
+     Unsigned: SmartScreen may ask - More info -> Run anyway.
+  3. Browse -> install the mods you want.
+  4. Launch -> "Launch game".  The launcher puts the loader (version.dll, and realver.dll = a copy of Windows'
+     own version.dll) beside the game exe; nothing else in the game folder is changed and the exe is never modified.
+     From then on, start the game from Steam as usual.
+
+Steam Deck / Linux (Steam + Proton)
+  Download FortuneSummonersModLauncher (a separate file on the release page), double-click it in Desktop Mode,
+  press "Install Fortune Summoners Mods", return to Gaming Mode: "Fortune Summoners Mods" in your library plays
+  (English / Japanese / the 2012 edition / stock), switches mods and holds the settings.  It also makes the game's
+  music playable under Proton from your own game files.  Hold L1 while the game starts for a run without mods.
+
+In game
+  - Options (title screen, or F1 -> System -> Options) has the mods' pages after Graphics Settings.
+  - F10 = the mods' panels.
+
+Uninstall
+  Launch tab -> "Uninstall proxy".  Delete the mods\\ and mod_data\\ folders, oss_loader.cfg, oss_mods.cfg and
+  oss_modloader.log from the game folder if you want no trace.
+
+Trouble
+  The game folder's oss_modloader.log says what the loader did.
+
+Licences of the bundled parts: LICENSES\\.
+"""
+
+
+def sh(*cmd, env=None):
+    print("+", " ".join(cmd)); subprocess.run(cmd, cwd=ROOT, check=True, env=env)
+
+
+def nix_path(var):
+    return subprocess.run(["nix", "develop", "--command", "sh", "-c", f"echo ${var}"], cwd=ROOT,
+                          capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--no-build", action="store_true")
+    a = ap.parse_args()
+    ver = re.search(r'OSS_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
+    if not a.no_build:
+        sh("nix", "develop", "--command", "make", "-C", "core", "-j16")
+        env = dict(os.environ); env.pop("SML_EMBED_DLL", None)          # Windows: the version.dll beside the exe
+        sh("nix", "develop", ".#launcher", "--command", "cargo", "build", "--manifest-path", "launcher/Cargo.toml",
+           "-p", "sml-gui", "--release", "--target", "x86_64-pc-windows-gnu", env=env)
+        env["SML_EMBED_DLL"] = DLL
+        sh("nix", "develop", ".#launcher", "--command", "cargo", "zigbuild", "--manifest-path", "launcher/Cargo.toml",
+           "-p", "sml-gui", "--release", "--target", "x86_64-unknown-linux-gnu.2.28", env=env)
+    name = f"sotes-mod-loader-{ver}"
+    out = os.path.join(ROOT, "build", "dist", name)
+    shutil.rmtree(out, ignore_errors=True); os.makedirs(os.path.join(out, "LICENSES"))
+    shutil.copy(EXE, out); shutil.copy(DLL, out)
+    open(os.path.join(out, "README.txt"), "w", newline="\r\n").write(README.format(ver=ver))
+    lic = {"sotes-mod-loader.txt": os.path.join(ROOT, "LICENSE"),
+           "MinHook.txt": os.path.join(ROOT, "core", "minhook", "LICENSE.txt"),
+           "DearImGui.txt": os.path.join(nix_path("IMGUI_DIR"), "LICENSE.txt"),
+           "LuaJIT.txt": os.path.join(nix_path("LUAJIT_SRC"), "COPYRIGHT"),
+           "DejaVuSans.txt": os.path.join(ROOT, "launcher", "gui", "assets", "DejaVu-LICENSE.txt")}
+    for dst, src in lic.items():
+        shutil.copy(src, os.path.join(out, "LICENSES", dst)); os.chmod(os.path.join(out, "LICENSES", dst), 0o644)
+    z = out + ".zip"
+    with zipfile.ZipFile(z, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as zf:
+        for d, _, fs in os.walk(out):
+            for f in sorted(fs):
+                p = os.path.join(d, f); zf.write(p, os.path.join(name, os.path.relpath(p, out)))
+    print(f"{z}: {os.path.getsize(z) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(z, 'rb').read()).hexdigest()}")
+    lin = os.path.join(ROOT, "build", "dist", "FortuneSummonersModLauncher")
+    shutil.copy(LINUX, lin); os.chmod(lin, 0o755)
+    if open(DLL, "rb").read() not in open(lin, "rb").read():
+        sys.exit("FortuneSummonersModLauncher doesn't embed this build's version.dll (SML_EMBED_DLL)")
+    if open(DLL, "rb").read() in open(EXE, "rb").read():
+        print("note: sotes-launcher.exe embeds the DLL too (fine; it prefers the embedded copy)")
+    print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
+
+
+if __name__ == "__main__":
+    main()

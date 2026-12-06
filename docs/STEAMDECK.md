@@ -144,6 +144,7 @@ converted; all 7 mods load (dashboard display nav recettear testroom trainer war
    Xbox pad and the Gamepad pages unlock).  A recommended-buttons writer for its `config.dat` (like Recettear's
    recet.ini) needs the pad-binding option ids: not done.
 3. Unplugged battery draw for the recommended configs (`tools/deck/deck power --secs 300` → `bat_w`).
-4. Mods published: `nav` is unreleased (the launcher installs registry mods only; it was copied by hand on the owner's
-   Deck), `display` 0.1.1 (defers to oss_loader.cfg) not released; no launcher / loader release made.
+4. Released 2026-12-06: loader v0.1.0 (`sotes-mod-loader-0.1.0.zip` + `FortuneSummonersModLauncher`, `tools/release.py`;
+   Windows install path checked headless on the test box: registry → nav → proxy → launch), mods nav 0.1.0 and
+   display 0.1.1 (`../sotes-mods` `tools/release_mod.py`).
 5. Listening: music loops with the Ogg (the game's own Stop / SetPositions / Run on the GStreamer graph) — not heard.
