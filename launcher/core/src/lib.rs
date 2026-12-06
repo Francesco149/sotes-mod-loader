@@ -12,14 +12,18 @@
 //! | [`cfg`]      | gamedir  | the loader's flat `oss_mods.cfg` / `oss_loader.cfg`, byte-compatible |
 //! | [`gamedir`]  | gamedir  | locate/validate the install + the `version.dll`↔`realver.dll` proxy swap |
 //! | [`install`]  | install  | resolve a version's files → download + sha256-verify → place; installed manifest |
+//! | [`steam`]    | platform | Steam libraries / apps, Proton's DLL override + prefix, shortcuts.vdf (Linux / Deck) |
+//! | [`bgm`]      | platform | the music fix's data: the game's WMA tracks → `oss_bgm/*.ogg` (ffmpeg) |
 //!
 //! Still to land (next commits): launching the game detached, and the GUI views that drive all
 //! of the above (Installed list with per-mod config, install/update/remove, the proxy + Launch).
 
+pub mod bgm;
 pub mod cfg;
 pub mod gamedir;
 pub mod install;
 pub mod launcher_cfg;
 pub mod modconfig;
 pub mod registry;
+pub mod steam;
 pub mod verify;

@@ -10,9 +10,13 @@
 //!     system version.dll.
 //!   - **uninstall** — restore `realver.dll` back to `version.dll`, undoing the swap.
 //!
+//!   - **stock mode** — park our `version.dll` as `version.dll.oss-off` (the game starts without the
+//!     loader; mods + settings stay); the next install / modded play puts it back.
+//!
 //! It's all plain file moves/copies, so the whole thing unit-tests on Linux against temp dirs.
 //! A game-dir `version.dll` is identified as "ours" by a byte (sha256) match against the loader
-//! DLL we install — no registry marker or export probing needed.
+//! DLL we install; a loader of another build by its marker string (`oss_loader.cfg`, its cfg file
+//! name — every build carries it) — so an older loader is refreshed, never backed up as realver.
 
 use anyhow::{bail, Context, Result};
 use std::path::{Path, PathBuf};
@@ -68,6 +72,10 @@ impl GameDir {
     pub fn realver_dll(&self) -> PathBuf {
         self.root.join("realver.dll")
     }
+    /// The loader parked by stock mode.
+    pub fn parked_dll(&self) -> PathBuf {
+        self.root.join("version.dll.oss-off")
+    }
     pub fn mods_dir(&self) -> PathBuf {
         self.root.join("mods")
     }
@@ -110,8 +118,22 @@ pub enum ProxyState {
     /// Our loader `version.dll` is present but `realver.dll` (the forward target) is missing —
     /// the proxy would fail to forward; [`ProxyInstaller::install`] repairs it.
     NeedsRepair,
+    /// A loader `version.dll` of another build (it carries the loader's marker) — install refreshes it.
+    Outdated,
     /// A `version.dll` that isn't our loader is present — install backs it up to `realver.dll`.
     Foreign,
+    /// Stock mode: the loader is parked as `version.dll.oss-off` (the game starts without it);
+    /// `set_stock(false)` / `install` put it back.
+    Disabled,
+}
+
+/// Every loader build carries this string (its cfg file name): how an older build is told from a
+/// foreign DLL.
+pub const LOADER_MARKER: &[u8] = b"oss_loader.cfg";
+
+/// Whether a file carries the loader marker (unreadable / missing = no).
+pub fn has_marker(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|b| b.windows(LOADER_MARKER.len()).any(|w| w == LOADER_MARKER))
 }
 
 /// Installs / repairs / removes the loader proxy in a game dir.
@@ -152,18 +174,51 @@ impl ProxyInstaller {
     }
 
     pub fn detect(&self, g: &GameDir) -> Result<ProxyState> {
-        if !g.version_dll().exists() {
-            return Ok(ProxyState::NotInstalled);
+        let v = g.version_dll();
+        let parked = g.parked_dll().is_file();
+        if !v.exists() {
+            return Ok(if parked { ProxyState::Disabled } else { ProxyState::NotInstalled });
         }
-        if self.is_ours(&g.version_dll())? {
+        let marked = has_marker(&v);
+        if parked && !marked {
+            return Ok(ProxyState::Disabled);
+        }
+        if self.loader_dll.is_file() && self.is_ours(&v)? {
             Ok(if g.realver_dll().exists() {
                 ProxyState::Installed
             } else {
                 ProxyState::NeedsRepair
             })
+        } else if marked {
+            Ok(ProxyState::Outdated)
         } else {
             Ok(ProxyState::Foreign)
         }
+    }
+
+    /// Stock mode on: park the loader as `version.dll.oss-off` (`realver.dll` stays: it's just the
+    /// system DLL under another name).  Off: put it back.  Idempotent; mods and settings stay.
+    pub fn set_stock(&self, g: &GameDir, stock: bool) -> Result<()> {
+        let (v, p) = (g.version_dll(), g.parked_dll());
+        if stock {
+            if v.exists() && has_marker(&v) {
+                if p.exists() {
+                    std::fs::remove_file(&p).with_context(|| format!("removing {}", p.display()))?;
+                }
+                std::fs::rename(&v, &p).with_context(|| format!("parking {}", v.display()))?;
+            }
+        } else if p.exists() {
+            if v.exists() {
+                if has_marker(&v) {
+                    // a loader is in place already (a fresh install): the parked copy is stale
+                    std::fs::remove_file(&p).with_context(|| format!("removing {}", p.display()))?;
+                    return Ok(());
+                }
+                bail!("a foreign version.dll appeared while the loader was parked — move it away first");
+            }
+            std::fs::rename(&p, &v).with_context(|| format!("restoring {}", p.display()))?;
+        }
+        Ok(())
     }
 
     /// Idempotent install/repair. Returns the resulting state (`Installed` on success).
@@ -174,14 +229,16 @@ impl ProxyInstaller {
         if !self.loader_dll.is_file() {
             bail!("loader version.dll not found: {}", self.loader_dll.display());
         }
+        self.set_stock(g, false)?; // an install / refresh leaves stock mode
         let v = g.version_dll();
         let r = g.realver_dll();
 
         match self.detect(g)? {
             // Already ours — just refresh version.dll from the loader (repair to the latest build).
             ProxyState::Installed => self.write_proxy(&v)?,
-            // Ours but no forward target — restore realver from the system, refresh the proxy.
-            ProxyState::NeedsRepair => {
+            // Ours (this build or another) but maybe no forward target — restore realver from the
+            // system, refresh the proxy.  Never back an old loader up as realver (it would load itself).
+            ProxyState::NeedsRepair | ProxyState::Outdated => {
                 self.ensure_realver(&r)?;
                 self.write_proxy(&v)?;
             }
@@ -192,6 +249,7 @@ impl ProxyInstaller {
             }
             // A real version.dll sits in the game dir — back it up to realver (the forward target),
             // then drop the proxy over it.
+            ProxyState::Disabled => bail!("the parked loader could not be restored"),
             ProxyState::Foreign => {
                 if !r.exists() {
                     std::fs::rename(&v, &r)
@@ -214,9 +272,10 @@ impl ProxyInstaller {
     pub fn uninstall(&self, g: &GameDir) -> Result<()> {
         let v = g.version_dll();
         let r = g.realver_dll();
-        if v.exists() && self.is_ours(&v)? {
+        if v.exists() && (has_marker(&v) || self.is_ours(&v)?) {
             std::fs::remove_file(&v).with_context(|| format!("removing {}", v.display()))?;
         }
+        let _ = std::fs::remove_file(g.parked_dll());
         if r.exists() && !v.exists() {
             std::fs::rename(&r, &v)
                 .with_context(|| format!("restoring {} -> {}", r.display(), v.display()))?;
@@ -370,6 +429,33 @@ mod tests {
         assert!(!g.realver_dll().exists());
         // It's no longer "ours", so a re-detect sees a foreign dll (which a reinstall would back up).
         assert_eq!(inst.detect(&g).unwrap(), ProxyState::Foreign);
+    }
+
+    /// A loader build carries the marker; an older build is refreshed (never backed up as realver).
+    #[test]
+    fn outdated_loader_refreshed_and_stock_mode() {
+        let (_td, g, _) = fixture();
+        let root = g.root.parent().unwrap().to_path_buf();
+        fs::write(root.join("build/version.dll"), b"NEW oss_loader.cfg").unwrap();
+        let inst = ProxyInstaller::new(root.join("build/version.dll"), root.join("SysWOW64/version.dll"));
+        fs::write(g.version_dll(), b"OLD oss_loader.cfg").unwrap(); // older loader, no realver
+        assert_eq!(inst.detect(&g).unwrap(), ProxyState::Outdated);
+        assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
+        assert_eq!(fs::read(g.realver_dll()).unwrap(), SYSTEM); // from the system, not the old loader
+        assert_eq!(fs::read(g.version_dll()).unwrap(), b"NEW oss_loader.cfg");
+        // stock: parked, then back on the next install
+        inst.set_stock(&g, true).unwrap();
+        assert!(!g.version_dll().exists() && g.parked_dll().is_file());
+        assert_eq!(inst.detect(&g).unwrap(), ProxyState::Disabled);
+        inst.set_stock(&g, true).unwrap(); // idempotent
+        assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
+        assert!(!g.parked_dll().exists());
+        inst.set_stock(&g, true).unwrap();
+        inst.set_stock(&g, false).unwrap();
+        assert_eq!(inst.detect(&g).unwrap(), ProxyState::Installed);
+        inst.set_stock(&g, true).unwrap();
+        inst.uninstall(&g).unwrap();
+        assert!(!g.parked_dll().exists());
     }
 
     #[test]
