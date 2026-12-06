@@ -141,6 +141,29 @@ sliced to the stall (Wine's QPC and perf share CLOCK_MONOTONIC).
   20 ms there (nav's new-room minimap: interpreted `img:set` per pixel), the rest is the game.  Loader profile
   (`profile=1`): ~0.9 ms a frame on average (mods + UI snapshot).
 
+### Room entry, round 4 (2026-12-06): the sheet converter
+Owner: ~50 fps on room entry.  Wine perf of the harpy door (410210 → 410190, ense-en): 307 of the 455 main-thread
+samples in the stall sat in **retail's 8 → 24-bit depth converter** bs_5b74f0 (SE-EN 0x5df7e0 / SE-JP 0x5dd4a0, the
+same 293 bytes): every 8-bit sprite sheet of the room goes through it on a 24 / 32-bit display (the SE; the 2012
+edition runs 16 bpp and never calls it), and room entry re-decodes the room's banks EVERY time (re-entries stall
+~80 % as long as the first).  `core/fastconv.c` (`sprite_fastconv=on`, default; `off`; `verify` = also runs the
+original on a clone of the session and compares pixels + header) does the same work as a 256-entry table loop, retail's
+allocation / indexing / LocalFree / depth setter kept.  `verify`: 0 mismatches (ense-en 120 sheets / 41 Mpx, ense-jp
+85 / 31 Mpx).  Counters: `mod.gfx.info().conv_*`.
+
+Max frame gap per room entry, 4 entries each (the frame-time probe: QPC per `on_frame`):
+
+| | 410210 | 410190 |
+|---|---|---|
+| wine (this PC), off → on | 80 → < 40 ms | 107 → 43–66 ms |
+| **Steam Deck**, off → on | **201 → 110 ms** | **245 → 127 ms** |
+
+What is left on the Deck (perf -g, the 410190 stall): page faults on fresh memory (kernel ~60 %): retail's resource
+load (SE 0x5dfaf0 = enold bs_5b7800, at 0x5dfc3c) copying each sheet into a new LocalAlloc block, and the converter's new
+24-bit block (~16 ms a door: first touch, not arithmetic); the cut 0x5e1ed0 (= enold 0x5b9910) ~6 ms.  The loader's
+VirtualQuery is negligible there.  Next lever (not done): keep big LocalAlloc blocks for reuse instead of returning
+them to the OS (no fresh-page faults), or cache decoded banks across entries.
+
 ### Recommended settings
 - **Smoothest (default):** the launcher's defaults — borderless, sharp, 16:10, frame rate auto, vsync on, 60 Hz, no
   frame limit, TDP untouched.  The game logic stays at its 62.5 ticks/s; every vblank shows a blended frame.

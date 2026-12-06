@@ -29,6 +29,9 @@ world map painted in 3 ms slices + cached (no title lag) — STEAMDECK.md "Comba
 **Round 3 (map / room entry, api 1.18):** `mod.gfx.text` mask cache, 24 / 16-bpp `fill` / `image` fast paths, per-frame
 VirtualQuery region cache for guarded reads → the world map holds 60 on the Deck; room-entry stalls = retail's sprite
 loading (not the loader) — STEAMDECK.md "World map and room entry".
+**Round 4 (room entry, api 1.19):** `core/fastconv.c` replaces retail's 8 → 24-bit sheet converter bs_5b74f0 (67 % of
+the door stall) with a table loop, byte-identical (`sprite_fastconv=verify`: 0 mismatches / 205 sheets, EN + JP) → Deck
+door stall 201 / 245 → 110 / 127 ms.  The rest = page faults on retail's fresh buffers — STEAMDECK.md "Room entry, round 4".
 Open: STEAMDECK.md "human queue" (real controls by hand, 2012 edition Gamepad layout on
 the Deck, battery unplugged, releases of nav / display 0.1.1 / the launcher).
 

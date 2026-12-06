@@ -36,6 +36,7 @@
 #include "executor.h"
 #include "gfx.h"
 #include "gdifast.h"
+#include "fastconv.h"
 #include "lua.h"
 #include "lauxlib.h"
 
@@ -997,6 +998,10 @@ static int l_info(lua_State *L) {
       lua_pushnumber(L, (double)pd); lua_setfield(L, -2, "polyline_direct"); lua_pushnumber(L, (double)ps); lua_setfield(L, -2, "polyline_slow");
       lua_pushnumber(L, (double)fa); lua_setfield(L, -2, "arc_fast"); lua_pushnumber(L, (double)sl); lua_setfield(L, -2, "arc_slow");
       lua_pushnumber(L, (double)g_tc_hits); lua_setfield(L, -2, "text_cached"); lua_pushnumber(L, (double)g_tc_miss); lua_setfield(L, -2, "text_rendered"); }
+    { long fa = 0, sl = 0, px = 0, bad = 0; double ms = 0; fastconv_stats(&fa, &sl, &px, &ms, &bad);
+      lua_pushnumber(L, (double)fa); lua_setfield(L, -2, "conv_fast"); lua_pushnumber(L, (double)sl); lua_setfield(L, -2, "conv_slow");
+      lua_pushnumber(L, (double)px); lua_setfield(L, -2, "conv_px"); lua_pushnumber(L, ms); lua_setfield(L, -2, "conv_ms");
+      lua_pushnumber(L, (double)bad); lua_setfield(L, -2, "conv_bad"); }
     lua_newtable(L);
     lua_pushinteger(L, g_stats_remap); lua_setfield(L, -2, "remapped");
     lua_pushinteger(L, g_stats_stretch); lua_setfield(L, -2, "stretched");
