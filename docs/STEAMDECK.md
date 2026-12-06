@@ -93,6 +93,9 @@ text (`ExtTextOutW` ~7 %) and the game itself.
   output (`core/test/arc_ring_test.c`, `core/test/gdifast_direct_test.c`): same shapes, edge pixels differ (~3 % of a
   round ring's stroke, ~6 % of a polyline's: Wine rounds its polygons); 36 wide arcs 86 ms → 1.3 ms (desktop).
   Counters: `mod.gfx.info().arc_direct / arc_slow / polyline_direct / polyline_slow` (slow = 1-px pens, left to GDI).
+  **Native Windows** (on by default there too, for low-end PCs): the surface DC is a DIB there as well (the direct
+  path runs: 17.7k arcs / 201k polylines in a session on the test box); a frame with three circles costs GDI 1.32 ms,
+  the spans 0.84 ms (Wine: 53 ms vs 1.27 ms); polyline sampling per platform (Windows GDI fit: 1.7 % of edge px).
 - **Title lag** = the `nav` mod painting its world map (fbm noise, interpreted Lua: ~6 s of the engine thread at
   768 wide) in 16-row slices from frame 120 → 24–39 fps for seconds.  Now: 3 ms slices (os.clock) and a cache in
   `mod_data\nav\worldmap-v1-<width>.rgba` (later boots load it).  Boot after: 59–60 fps throughout.
