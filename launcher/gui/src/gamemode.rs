@@ -794,7 +794,7 @@ impl App {
 
     /// The mods the setup offers: `(id, name, what it is, picked)` — every released mod of the sources that needs no file
     /// from the player, minus the skip list.  Picked unless the player switched it off, or left it out / removed it after an
-    /// earlier setup.
+    /// earlier setup, or the registry marks it opt-in (cheats, demos)
     fn setup_candidates(&self) -> Vec<(String, String, String, bool)> {
         let mans: Vec<InstalledManifest> = self.game_dirs().iter().map(|(_, g)| InstalledManifest::load(g).unwrap_or_default()).collect();
         let mut out: Vec<(String, String, String, bool)> = Vec::new();
@@ -809,7 +809,7 @@ impl App {
                 let offered = mans.iter().any(|x| x.offered.contains(&m.id));
                 // a mod made from another game: not picked while that game isn't here
                 let missing = m.needs_game.as_ref().filter(|n| !*self.other_games.borrow_mut().entry(n.steam_app).or_insert_with(|| steam::other_game_installed(n.steam_app, &n.dir)));
-                let on = if have { self.mod_enabled(&m.id) } else { !offered } && missing.is_none();
+                let on = if have { self.mod_enabled(&m.id) } else { !offered && !m.opt_in && missing.is_none() };
                 let about = m.description.split(['.', ':']).next().unwrap_or("").trim();
                 let about = if about.chars().count() > 50 { about.chars().take(48).collect::<String>() + "…" } else { about.to_owned() };
                 let about = missing.map(|n| format!("needs {} (not installed)", n.name)).unwrap_or(about);
@@ -871,6 +871,9 @@ impl App {
                     say(&mut log, format!("✓ {label}: mod loader installed ({})", g.version_dll().display()));
                     if old_patch {
                         say(&mut log, format!("✓ {label}: the old Japanese voice patch is replaced (the loader does the same; sotesx_s.dll stays)"));
+                    }
+                    if !classic && g.root.join("sotesx_s.dll").is_file() {
+                        say(&mut log, format!("✓ {label}: Japanese voices found (sotesx_s.dll): they play, with the monster sounds fixed"));
                     }
                 }
                 Err(e) => {
