@@ -32,6 +32,9 @@ void ml_log(const char *fmt, ...);
 // L1 / Shift held during the loading screen (loader.c): no mods this run.  Main thread, before the mods' init.
 int loader_safe_boot_late(void);
 
+// oss_mods.cfg `oss.enabled.<id> = false`: the launcher's / the setup screen's off switch.
+int mod_switched_off(const char *name);
+
 // the game dir (= our own dir; we sit beside the exe as version.dll), trailing '\'.
 extern char g_gamedir[MAX_PATH];
 

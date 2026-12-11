@@ -112,7 +112,7 @@ int setup_any_pending(void) {
     if (h == INVALID_HANDLE_VALUE) return 0;
     int pending = 0;
     do {
-        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.') continue;
+        if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) || fd.cFileName[0] == '.' || mod_switched_off(fd.cFileName)) continue;
         char dir[MAX_PATH];
         _snprintf(dir, MAX_PATH, "%smods\\%s", g_gamedir, fd.cFileName);
         if (!setup_is_done(fd.cFileName, dir)) { pending = 1; break; }
@@ -207,7 +207,15 @@ int setup_mod(const char *name, const char *dir) {
     if (!silent) {
         BootAsk q = { title, name, mver, authors, dir, summary };
         ml_log("[setup] %s: asking for consent (setup version %s)", name, ver);
-        if (!bootui_ask(&q)) { ml_log("[setup] %s: declined — the mod is skipped this session", name); return 0; }
+        int r = bootui_ask(&q);
+        if (r == BOOT_NEVER) {                             // the launcher's own switch (oss_mods.cfg): its mod list turns it back on
+            char key[160]; _snprintf(key, sizeof key, "oss.enabled.%s", name); key[sizeof key - 1] = 0;
+            config_mod_set(key, "false");
+            config_mod_flush(1);
+            ml_log("[setup] %s: turned off by the player (oss.enabled.%s = false) — not asked again", name, name);
+            return 0;
+        }
+        if (r != BOOT_RUN) { ml_log("[setup] %s: declined — the mod is skipped this session", name); return 0; }
         ml_log("[setup] %s: consent given", name);
     } else {
         ml_log("[setup] %s: pre-approved by oss_loader.cfg setup_trust (no dialog)", name);

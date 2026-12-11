@@ -807,9 +807,12 @@ impl App {
                 }
                 let have = mans.iter().any(|x| x.is_installed(&m.id));
                 let offered = mans.iter().any(|x| x.offered.contains(&m.id));
-                let on = if have { self.mod_enabled(&m.id) } else { !offered };
+                // a mod made from another game: not picked while that game isn't here
+                let missing = m.needs_game.as_ref().filter(|n| !*self.other_games.borrow_mut().entry(n.steam_app).or_insert_with(|| steam::other_game_installed(n.steam_app, &n.dir)));
+                let on = if have { self.mod_enabled(&m.id) } else { !offered } && missing.is_none();
                 let about = m.description.split(['.', ':']).next().unwrap_or("").trim();
                 let about = if about.chars().count() > 50 { about.chars().take(48).collect::<String>() + "…" } else { about.to_owned() };
+                let about = missing.map(|n| format!("needs {} (not installed)", n.name)).unwrap_or(about);
                 out.push((m.id.clone(), m.name.clone(), about, on));
             }
         }
@@ -958,7 +961,9 @@ impl App {
             if !cands.is_empty() {
                 self.manifest.setup_rev = SETUP_REV;
                 for c in &cands {
-                    if !self.manifest.offered.contains(&c.0) {
+                    // (left out because its other game is missing: picked by the first setup after that game is installed)
+                    let missing = self.catalog_find(&c.0).and_then(|(_, m)| m.needs_game.as_ref()).is_some_and(|n| !steam::other_game_installed(n.steam_app, &n.dir));
+                    if !self.manifest.offered.contains(&c.0) && !missing {
                         self.manifest.offered.push(c.0.clone());
                     }
                 }

@@ -402,7 +402,7 @@ answer mouse, touch, keyboard and any XInput pad:
 1. **Asks the user**, per mod, on a screen that names the mod, its author, its folder and the mod's own `summary`,
    with a **security warning**: mods are programs with the same access to the computer as the game, and the loader
    cannot check what one does.  *Not now* (focused at first) = the game starts **without that mod** and asks again next
-   time.  Nothing of the mod has run at that point.
+   time; *Turn this mod off* doesn't ask again (`oss.enabled.<mod> = false` in `oss_mods.cfg`, the launcher's own switch).  Nothing of the mod has run at that point.
 2. On *Run the setup* runs `setup.lua` (loader thread; the full `mod` table, but the game is not up: use `mod.fs`,
    `mod.steam`, `mod.image`, `mod.config`, `mod.log`) behind a progress screen: `mod.setup.progress(frac[, text])`.
    Write results to **`mod.data_dir`** (`<game>\mod_data\<mod>\`, outside the mod's folder so updates keep it).

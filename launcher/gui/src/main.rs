@@ -179,6 +179,7 @@ struct App {
     // Linux / Steam Deck
     gm: Option<gamemode::Gm>,   // the simple controller-first screen (Game Mode / first-run setup); None = full UI
     pad_rx: Option<mpsc::Receiver<pad::Pad>>,
+    other_games: std::cell::RefCell<std::collections::HashMap<u32, bool>>, // needs_game lookups (the setup screen asks every frame)
     steam_apps: Vec<sml_core::steam::AppInstall>, // the game's installed Steam apps (Linux)
     bgm_job: Option<platform::BgmJob>,            // a music conversion in flight
     bgm_have: Option<Option<(usize, usize)>>,     // cached oss_bgm status (have, total)
@@ -213,6 +214,7 @@ impl Default for App {
             smoke_done: false,
             gm: None,
             pad_rx: None,
+            other_games: Default::default(),
             steam_apps: Vec::new(),
             bgm_job: None,
             bgm_have: None,
@@ -1106,7 +1108,8 @@ impl App {
                 let f = e.config().iter().find(|f| matches!(f.kind, FieldKind::Int | FieldKind::Float)).or_else(|| e.config().first()).unwrap();
                 (e.id.clone(), f.clone())
             });
-            if let Some((id, f)) = edit {
+            // (never with --launch: that is a real install being started, not a config test)
+            if let Some((id, f)) = edit.filter(|_| !s.launch) {
                 let v = match f.kind {
                     FieldKind::Bool => ConfigValue::Bool(true),
                     FieldKind::Int => ConfigValue::Int((f.min.unwrap_or(0.0) + f.max.unwrap_or(4.0)) as i64 / 2),

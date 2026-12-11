@@ -40,7 +40,8 @@ typedef struct {
     const char *folder;    // where it lives
     const char *summary;   // what the mod says its setup does
 } BootAsk;
-int  bootui_ask(const BootAsk *q);                           // 1 = run the setup, 0 = not now
+enum { BOOT_LATER = 0, BOOT_RUN = 1, BOOT_NEVER = 2 };
+int  bootui_ask(const BootAsk *q);                           // not now (asked again next time) / run the setup / turn the mod off
 void bootui_progress_open(const char *title);                // "Setting up …"
 void bootui_progress(double frac, const char *text);         // frac < 0 = keep; text NULL = keep
 void bootui_progress_close(void);

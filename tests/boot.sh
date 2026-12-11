@@ -51,19 +51,26 @@ L 'return mod.gfx.apply{display="windowed", scale=2}' >/dev/null; sleep 1.5
 alive "companion → takeover"; has "companion closed" "companion window closed"; has "overlay after it" "in-game overlay up"; shot 3-takeover
 
 echo "== 4 setup"; up --mods setupdemo --player
-logw "asking for consent" setup && sleep 0.6 && shot 4-consent; key Escape
+logw "loading screen up" setup && key Return; sleep 0.7; hasnt "setup: a stray press doesn't answer" "declined"; shot 4-consent
+[ "$(sed -n 's/^fails=//p' "$D/oss_boot.state" | tr -d '\r')" = 0 ] && ok "setup: quitting at the question isn't a failed start" || bad "setup: the question counts as a failed start"
+key Escape
 logw "declined" "setup declined"; frames 30; alive "setup declined"; hasnt "declined: the mod didn't run" "setupdemo runs"
 up --mods setupdemo --player
-logw "asking for consent" setup; sleep 0.6; key Up; sleep 0.2; key Return
+logw "asking for consent" setup; sleep 0.9; key Up; sleep 0.2; key Return
 logw "consent given" "setup accepted"; sleep 1; shot 4-progress
 frames 30; alive "setup accepted"; has "accepted: the mod runs, setup recorded" "setupdemo runs; setup done = true"
 up --mods setupfail --player
-logw "asking for consent" setupfail; sleep 0.6; key Up; sleep 0.2; key Return
+logw "asking for consent" setupfail; sleep 0.9; key Up; sleep 0.2; key Return
 logw "FAILED after" setupfail; sleep 0.4; shot 4-failed; key Return
 frames 30; alive "setup failed"; hasnt "failed: the mod didn't run" "must never run"
 
+up --mods setupdemo --player
+logw "asking for consent" "setup off"; sleep 0.9; key Down; sleep 0.2; shot 4-off; key Return
+logw "turned off by the player" "setup off"; frames 30; alive "setup off"
+grep -q "^oss.enabled.setupdemo = false" "$D/oss_mods.cfg" && ok "turned off: remembered (not asked again)" || bad "turned off: not in oss_mods.cfg"
+
 echo "== 5 guard"; up --mods display --player --bootstate 2 --modcfg display.display=windowed
-logw "asking how to start" guard; sleep 0.6; shot 5-recover; key Down; sleep 0.2; key Return
+logw "asking how to start" guard; sleep 0.9; shot 5-recover; key Down; sleep 0.2; key Return
 frames 60; alive guard; has "guard: reset" "the player chose: reset"; has "guard: back to the default" "TAKEOVER (borderless)"; shot 5-after
 
 echo "== 6 safe"; up --mods display --player

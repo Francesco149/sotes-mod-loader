@@ -87,7 +87,7 @@ void ml_log(const char *fmt, ...) {
 // early-boot pass (scan_native_mods_early), so OssModEarlyInit runs before the game's own boot code.
 // The launcher's per-mod off switch: oss_mods.cfg `oss.enabled.<id> = false` (absent = on).  <id> = the mod's folder
 // name, or a native DLL's file name without .dll.
-static int mod_switched_off(const char *name) {
+int mod_switched_off(const char *name) {
     char id[MAX_PATH], key[MAX_PATH + 16];
     lstrcpynA(id, name, MAX_PATH);
     size_t n = strlen(id);

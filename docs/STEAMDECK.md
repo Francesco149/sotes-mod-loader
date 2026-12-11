@@ -194,12 +194,12 @@ Steam's chooser → modded boot; the recettear mod's first-time consent dialog s
 Yes = `Y` / D-pad left + A through xalia — not tried with the real pad), its setup found the Deck's Recettear and
 converted; all 7 mods load (dashboard display nav recettear testroom trainer wardrobe); JP edition boots with them.
 
-**0.2 (2026-12-11), not yet run on the Deck** (it was off the network): the loading / setup / recovery screens in the
-game's own window, version.dll forwarding without realver.dll, L1 checked at the first frame (≥ 1.5 s after the
-attach).  Checked under wine with a uinput pad.
+**0.2 on the Deck (2026-12-11, Game Mode, uinput pad):** loading screen at +1.0 s, first frame at +2.7 s with 7 mods;
+Recettear consent by D-pad + A, its setup behind the progress screen; "Turn this mod off" remembered; L1 caught at +1.4 s
+→ no mods; a 16-mage fight holds 60 fps (GDI's own strokes: 15–26 fps).  The screens' serif face is Proton's stand-in for
+Segoe UI: the owner likes it, keep it.
 
 ### Open / human queue
-0. 0.2 on the Deck: the loading screen in Game Mode, the Recettear consent screen with the pad, L1, boot time.
 1. With your hands on the Deck: the real controls in the SE (A / B / Y / X / RT / LT / Start…), nav's View / L3, the
    recettear consent dialog with the pad, safe boot with the real L1 (tested with a uinput pad: caught at ~1.15 s).
 2. The 2012 edition with Steam's Gamepad layout on the Deck (verified under wine only: DirectInput 7 enumerates an

@@ -147,6 +147,19 @@ overwrites in place), then `sotes-launcher.exe --setup --game DIR` (wine or Wind
 Windows 10 (galaxybook, 1080p at 125 %): saves identical, boot in 1.2 s to the first frame, 60 fps with 11 actors
 (272 uncapped).  Under wine without a window manager the title bar isn't repainted after boot; Windows is right.
 
+## Magic circles — `tests/bench/circles.lua`
+
+16 mages + the party, all kept alive, uncapped; the stroke paths (`mod.gfx.gdifast(mode)`: 0 GDI, 1 the 0.1.x spans, 2 the
+current ones) switch every 40 frames INSIDE one fight, so the three see the same scene.  Send the file to the dev server in
+a room where a fight is allowed, wait ~60 s, `return _G.bench.report()`, then `_G.bench.stop()`.  2026-12-11, mean frame
+ms (all work, no vsync) with 1–3 / 4–7 circles on screen:
+
+| | GDI | 0.1.2 | 0.2.0 |
+|---|---|---|---|
+| Windows 11, 5900X, 1080p | 11.1 / 17.2 | 9.0 / 12.9 | **6.3 / 8.7** |
+| Windows 10, i5-1335U, 1080p | 8.5 / 14.1 | 7.1 / 10.8 | **5.8 / 8.5** |
+| Steam Deck, 800p (capped at 60 Hz) | 37.8 / 64.2 | 16.1 / - | **16.7 / 16.7** |
+
 ## Windows (real Steam exes) — `tools/win/`
 
 The packed SteamStub exes on the real install (`steamapps\common\sotes`, app 1381770), on the desktop via the
