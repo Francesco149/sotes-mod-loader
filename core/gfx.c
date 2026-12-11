@@ -284,18 +284,27 @@ static HRESULT STDMETHODCALLTYPE h_BltFast(IDirectDrawSurface7 *s, DWORD x, DWOR
 }
 static HDC g_bb_dc;
 static HRESULT STDMETHODCALLTYPE h_GetDC(IDirectDrawSurface7 *s, HDC *out) {
+    LONGLONG t0 = gdifast_clock();
     HRESULT hr = o_GetDC(s, out);
+    gdifast_took(GDI_DC, t0);
+    int world = 1;
     if (SUCCEEDED(hr) && out && *out && s == g_bb && on_engine()) {
         int vw = gfx_view_w(), mode = cx_now(), off = 0;
         if (vw != 640 && mode != CX_WORLD && mode != CX_HUD) off = (vw - 640) / 2;   // GDI text: menus / message boxes (centred)
         g_bb_dc = *out;
-        if (off) { SetViewportOrgEx(*out, off, 0, NULL); IntersectClipRect(*out, 0, 0, 640, 480); }   // + the 4:3 column
+        if (off) { SetViewportOrgEx(*out, off, 0, NULL); IntersectClipRect(*out, 0, 0, 640, 480); world = 0; }   // + the 4:3 column
     }
+    // the SE strokes its magic circles on a surface of their own, not the back buffer: any surface's DC is a session
+    if (SUCCEEDED(hr) && out && *out && world && on_engine()) gdifast_session(*out);
     return hr;
 }
 static HRESULT STDMETHODCALLTYPE h_ReleaseDC(IDirectDrawSurface7 *s, HDC dc) {
     if (s == g_bb && dc && dc == g_bb_dc) { SetViewportOrgEx(dc, 0, 0, NULL); SelectClipRgn(dc, NULL); g_bb_dc = NULL; }
-    return o_ReleaseDC(s, dc);
+    if (on_engine()) gdifast_session(NULL);
+    LONGLONG t0 = gdifast_clock();
+    HRESULT hr = o_ReleaseDC(s, dc);
+    gdifast_took(GDI_DC, t0);
+    return hr;
 }
 
 // GDI text in the HUD (the HP / MP numbers): each string by the half it sits in (TextOutA / ExtTextOutA on the DC)
@@ -306,7 +315,13 @@ static int text_dx(HDC dc, int x, int y, int n) {
     if (!dc || dc != g_bb_dc || gfx_view_w() == 640 || !on_engine() || cx_now() != CX_HUD) return 0;
     return hud_off_y(x, x + 7 * (n > 0 ? n : 1), y);
 }
-static BOOL WINAPI h_TextOutA(HDC dc, int x, int y, LPCSTR s, int n) { return o_TextOutA(dc, x + text_dx(dc, x, y, n), y, s, n); }
+static BOOL WINAPI h_TextOutA(HDC dc, int x, int y, LPCSTR s, int n) {
+    LONGLONG t0 = gdifast_clock();
+    BOOL ok = o_TextOutA(dc, x + text_dx(dc, x, y, n), y, s, n);
+    gdifast_gdi_drew();
+    gdifast_took(GDI_TEXT, t0);
+    return ok;
+}
 static BOOL WINAPI h_ExtTextOutA(HDC dc, int x, int y, UINT o, const RECT *r, LPCSTR s, UINT n, const INT *dx) {
     int d = text_dx(dc, x, y, (int)n);
     if (d && r) { RECT q = *r; q.left += d; q.right += d; return o_ExtTextOutA(dc, x + d, y, o, &q, s, n, dx); }
@@ -1035,6 +1050,23 @@ static int l_info(lua_State *L) {
     }
     return 1;
 }
+// mod.gfx.gdifast([mode]) -> mode, {kind = {ms, n}} | nil: the wide-pen fast paths live (dev: an A/B inside one fight): 0 GDI,
+// 1 per-stroke queries, 2 per-session queries (default); the time spent in the game's GDI calls so far.  nil = not hooked
+static int l_gdifast(lua_State *L) {
+    static const char *k[GDI_NKIND] = { "arc_wide", "arc_thin", "line_wide", "line_thin", "dc", "text" };
+    int r = gdifast_live(lua_isnumber(L, 1) ? (int)lua_tointeger(L, 1) : -1);
+    if (r < 0) { lua_pushnil(L); return 1; }
+    lua_pushinteger(L, r);
+    lua_newtable(L);
+    for (int i = 0; i < GDI_NKIND; i++) {
+        long n; double ms = gdifast_ms(i, &n);
+        lua_newtable(L);
+        lua_pushnumber(L, ms); lua_rawseti(L, -2, 1);
+        lua_pushinteger(L, n); lua_rawseti(L, -2, 2);
+        lua_setfield(L, -2, k[i]);
+    }
+    return 2;
+}
 // mod.gfx.blit(bank | slot, frame, x, y) — draw a sprite cel into the frame being presented (call it from
 // mod.on_frame: those run before the present).  Screen coordinates of the 640 x 480 UI (centred like retail's UI in
 // widescreen, clipped to the 4:3 column); bank = a retail bank index, or a slot pointer (sprites.bank(i).slot).
@@ -1491,6 +1523,7 @@ static int l_text(lua_State *L) {
 void gfx_push_lua(struct lua_State *L) {
     lua_newtable(L);
     lua_pushcfunction(L, l_info); lua_setfield(L, -2, "info");
+    lua_pushcfunction(L, l_gdifast); lua_setfield(L, -2, "gdifast");
     lua_pushcfunction(L, l_apply); lua_setfield(L, -2, "apply");
     lua_pushcfunction(L, ddp_lua_monitor); lua_setfield(L, -2, "monitor");
     lua_pushcfunction(L, l_trace); lua_setfield(L, -2, "trace");

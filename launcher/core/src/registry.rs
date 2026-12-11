@@ -48,11 +48,25 @@ pub struct Mod {
     pub keywords: Vec<String>,
     #[serde(default)]
     pub target_games: Vec<String>,
+    /// Another game this mod takes its data from: without it the setup doesn't pick the mod (the loader would only keep
+    /// it off). Absent = needs nothing.
+    #[serde(default)]
+    pub needs_game: Option<NeedsGame>,
     /// Newest first (the author's responsibility, per REGISTRY.md). May be empty — a mod
     /// listed for discoverability before its first loader release (all three sotes-mods
     /// entries are like this today).
     #[serde(default)]
     pub versions: Vec<Version>,
+}
+
+/// `needs_game`: a Steam app, as the mod's `[setup] needs_steam_app` / `needs_dir` name it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct NeedsGame {
+    pub name: String,
+    pub steam_app: u32,
+    /// Its folder under `steamapps/common` (found there too when the app manifest is gone).
+    #[serde(default)]
+    pub dir: String,
 }
 
 /// One release of a mod: what to place into the game folder, plus the metadata the update

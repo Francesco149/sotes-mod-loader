@@ -73,6 +73,8 @@ the launcher merges them).
   - `id` — unique within the source; the on-disk `mods\<id>\` name and the update key.
   - `name` / `description` / `keywords` — what the launcher searches + displays.
   - `target_games` — profile ids the mod supports (the launcher warns on a mismatch).
+  - `needs_game` (optional, launcher 0.2) — `{ "name", "steam_app", "dir" }`: another game the mod takes its data from;
+    not installed → the setup doesn't pick the mod and says why. Older launchers ignore it.
   - `versions[]` — newest first; the launcher shows the highest version, whatever the order, and offers older ones.
 - **`versions[]`** — per version:
   - `version` — semver; the update check compares against the installed version.

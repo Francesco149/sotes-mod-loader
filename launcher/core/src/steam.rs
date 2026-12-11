@@ -173,6 +173,16 @@ pub fn find_app_in(libs: &[PathBuf], game: &Game) -> Option<AppInstall> {
     None
 }
 
+/// Whether another Steam game is installed: its app manifest in any library, or its folder under `common`.
+pub fn other_game_installed(appid: u32, dir: &str) -> bool {
+    other_game_in(&libraries(), appid, dir)
+}
+pub fn other_game_in(libs: &[PathBuf], appid: u32, dir: &str) -> bool {
+    libs.iter().map(|l| l.join("steamapps")).any(|s| {
+        s.join(format!("appmanifest_{appid}.acf")).is_file() || (!dir.is_empty() && !dir.contains(['/', '\\', '.']) && s.join("common").join(dir).is_dir())
+    })
+}
+
 /// Every installed app of the game (SE first).
 pub fn installed_games() -> Vec<AppInstall> {
     let libs = libraries();
@@ -742,6 +752,18 @@ mod tests {
     use super::*;
 
     const REG: &str = "WINE REGISTRY Version 2\n;; All keys relative to \\\\User\n\n#arch=win64\n\n[Software\\\\Wine\\\\AppDefaults\\\\rayne1.exe\\\\DllOverrides] 1700000000\n#time=1da\n\"d3d8\"=\"native\"\n\n[Software\\\\Wine\\\\Fonts] 1700000000\n\"LogPixels\"=dword:00000060\n";
+
+    #[test]
+    fn other_game_by_manifest_or_folder() {
+        let td = tempfile::tempdir().unwrap();
+        let libs = [td.path().to_path_buf()];
+        std::fs::create_dir_all(td.path().join("steamapps/common")).unwrap();
+        assert!(!other_game_in(&libs, 70400, "Recettear"));
+        std::fs::create_dir(td.path().join("steamapps/common/Recettear")).unwrap();
+        assert!(other_game_in(&libs, 70400, "Recettear") && !other_game_in(&libs, 70400, ""));
+        std::fs::write(td.path().join("steamapps/appmanifest_70400.acf"), "").unwrap();
+        assert!(other_game_in(&libs, 70400, ""));
+    }
 
     #[test]
     fn steam_path_from_reg_query() {

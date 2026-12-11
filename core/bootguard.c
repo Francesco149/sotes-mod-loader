@@ -15,7 +15,7 @@ static char g_last[160], g_stage[160], g_path[MAX_PATH];
 static void put(int fails) {
     FILE *f = fopen(g_path, "w");
     if (!f) return;
-    fprintf(f, "fails=%d\nstage=%s\n", fails, fails ? g_stage : "");
+    fprintf(f, "fails=%d\nstage=%s\n", fails, !fails ? "" : fails == g_fails ? g_last : g_stage);
     fclose(f);
 }
 void bootguard_init(void) {
@@ -41,6 +41,9 @@ void bootguard_starting(void) {
     if (!g_on || g_counted) return;
     g_counted = 1;
     put(g_fails + 1);
+}
+void bootguard_question(int open) {                // the player is being asked something: leaving there isn't a failed start
+    if (g_on && g_counted && !g_good) put(open ? g_fails : g_fails + 1);
 }
 void bootguard_stage(const char *what) {
     _snprintf(g_stage, sizeof g_stage, "%s", what); g_stage[sizeof g_stage - 1] = 0;

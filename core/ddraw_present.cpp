@@ -203,7 +203,7 @@ static void badge_build(int mods, int stack) {
     _snprintf(l[1], 96, "%s  -  %d mod%s", OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
     _snprintf(l[2], 96, "F10: panels");
     char one[300];
-    _snprintf(one, sizeof one, "%s %s  -  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    _snprintf(one, sizeof one, "%s %s  -  %d mod%s loaded  -  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
     const char *lines[3]; int n;
     if (stack) { lines[0] = l[0]; lines[1] = l[1]; lines[2] = l[2]; n = 3; } else { lines[0] = one; n = 1; }
     HDC dc = CreateCompatibleDC(NULL);

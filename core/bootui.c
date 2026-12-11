@@ -271,8 +271,9 @@ static int ask_layout(int draw, int y0, double f) {
               "Mods are programs. This setup, and the mod itself, run with the same access to your files and your computer "
               "as the game. The mod loader cannot check what a mod really does. Continue only if you trust this mod and the "
               "place you got it from.", 18 * f, C_WARNB) + S(20);
-    y += row_btn(draw, 0, 1, x, y, W, "Run the setup", "then start the game with this mod", 1) + S(12);
-    y += row_btn(draw, 1, 0, x, y, W, "Not now", "start the game without this mod; you are asked again next time", 0) + S(16);
+    y += row_btn(draw, 0, BOOT_RUN, x, y, W, "Run the setup", "then start the game with this mod", 1) + S(12);
+    y += row_btn(draw, 1, BOOT_LATER, x, y, W, "Not now", "start without this mod; you are asked again next time", 0) + S(12);
+    y += row_btn(draw, 2, BOOT_NEVER, x, y, W, "Turn this mod off", "don't ask again; the launcher's mod list turns it back on", 0) + S(16);
     y += text(draw, x, y, W, HINT, 15, 0, C_DIM, DT_CENTER | DT_SINGLELINE | DT_END_ELLIPSIS);
     return y - y0;
 }
@@ -390,7 +391,10 @@ static void set_focus(int f) {
     UNLOCK;
     if (ch) show();
 }
-static void answer(int r) { LOCK; if (B.modal && B.result < 0) { B.result = r; SetEvent(B.ev_answer); } UNLOCK; }
+// A press meant for what was on screen before (Steam's "Play English?", a double click) must not answer a question the
+// player hasn't seen yet: nothing counts in its first half second.
+#define GRACE_MS 500
+static void answer(int r) { LOCK; if (B.modal && B.result < 0 && GetTickCount() - B.modal_t0 >= GRACE_MS) { B.result = r; SetEvent(B.ev_answer); } UNLOCK; }
 static void choose(int idx) { LOCK; int ok = idx >= 0 && idx < B.nbtn, id = ok ? B.btn[idx].id : 0; UNLOCK; if (ok) answer(id); }
 
 static LRESULT CALLBACK boot_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
@@ -452,7 +456,7 @@ static LRESULT CALLBACK boot_proc(HWND h, UINT m, WPARAM w, LPARAM l) {
         case VK_DOWN: case VK_RIGHT: case VK_TAB: set_focus(B.focus + 1); break;
         case VK_RETURN: case VK_SPACE:            if (!held) choose(B.focus); break;
         case VK_ESCAPE: case VK_BACK:             if (!held) answer(0); break;
-        case 'Y':                                 if (!held && B.screen == SCR_ASK) answer(1); break;
+        case 'Y':                                 if (!held && B.screen == SCR_ASK) answer(BOOT_RUN); break;
         case 'N':                                 if (!held && B.screen == SCR_ASK) answer(0); break;
         }
         return 0;
@@ -647,19 +651,22 @@ static int modal(int screen, int focus) {
     B.modal = 1; B.modal_t0 = GetTickCount();
     ResetEvent(B.ev_answer);
     UNLOCK;
+    bootguard_question(1);
     show();
     while (WaitForSingleObject(B.ev_answer, 15) != WAIT_OBJECT_0 && B.result < 0) pad_poll();
     LOCK;
     int r = B.result;
     B.modal = 0; B.nbtn = 0; B.screen = screen0;
     UNLOCK;
+    bootguard_question(0);
     show();
     return r;
 }
 int bootui_ask(const BootAsk *q) {
     if (!window_up()) return 0;
     LOCK; B.ask = *q; UNLOCK;
-    return modal(SCR_ASK, 1) == 1;                                 // the cursor starts on "Not now"
+    int r = modal(SCR_ASK, 1);                                     // the cursor starts on "Not now"
+    return r < 0 ? BOOT_LATER : r;
 }
 int bootui_recover(int fails, const char *stage) {
     if (!window_up()) return BOOT_RETRY;

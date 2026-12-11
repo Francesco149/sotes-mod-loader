@@ -342,6 +342,7 @@ mod tests {
             description: String::new(),
             keywords: vec![],
             target_games: vec![],
+            needs_game: None,
             versions: vec![],
         }
     }

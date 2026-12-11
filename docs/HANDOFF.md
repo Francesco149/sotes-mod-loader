@@ -34,8 +34,17 @@ the start unless most loader settings were off, "2x" doing nothing.  Causes and 
   without mods / reset settings / try again.
 - **`core/verfwd.c`:** version.dll forwards to the system DLL at run time; `realver.dll` is only a fallback.  The launcher
   replaces the old voice patch and never chains another tool's DLL (kept as `version.dll.oss-orig`).
-- Gate: `tests/boot.sh`.  **Open:** the Deck (STEAMDECK.md queue 0); the reporter's "laggy with 4+ enemies + Blizzard" was
-  not reproduced (11 actors on a Win10 laptop: 60 fps, 272 uncapped; Blizzard itself not tried).
+- **Magic circles** (`core/gdifast.c`): GDI is the lag on Windows too (TESTING.md "Magic circles").  0.1.2's fast path was on
+  there, but asked GDI ~8 things per stroke (~4 us each on Windows, ~300 strokes a frame): now once per DC session — any
+  surface's, the SE strokes its circles on one of their own, not the back buffer — and integer capsules
+  (`core/test/capsule_int_test.c`: 0 px differ for the game's pens).  Likely the reporter's "laggy with 4+ enemies +
+  Blizzard"; Blizzard itself not tried.
+- **Setup prompt:** "Turn this mod off" = `oss.enabled.<id> = false`, not asked again; presses in a question's first 0.5 s
+  don't count; quitting at a question isn't a failed start.  Registry `needs_game`: a mod whose other game isn't installed
+  isn't picked by the setup.
+- Gate: `tests/boot.sh`.  Run on the Deck (Game Mode, both prompts by pad, L1), cutestation (the real Steam exe, an old
+  voice-patch install healed) and a Windows 10 laptop.  **Open:** `tests/hall.sh` fails at the bard's custom sound (0.1.2
+  too); while the game runs on another PC of the account, Steam on the Deck offers to stream it.
 - Release order: loader 0.2.0 first, then `tools/release_mod.py display` (0.1.2) + the registry.
 
 ## Steam Deck (2026-12-06) — read `docs/STEAMDECK.md`
