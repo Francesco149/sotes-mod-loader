@@ -10,7 +10,7 @@
 [mod]
 id          = "loader"
 name        = "SotES Mod Loader"
-version     = "0.1.2"
+version     = "0.2.0"
 description = "The loader's own settings (proxy/launcher/UI/present backend)."
 authors     = ["Francesco149"]
 
@@ -56,30 +56,29 @@ description = "Hook the game's per-frame present + re-present via our vsync'd D3
 
 [config.ddraw_takeover]
 type        = "int"
-default     = 0
+default     = 1
 min         = 0
 max         = 2
-label       = "Window takeover (0 = off, 1 = borderless, 2 = windowed)"
-description = "OWN the game window with a smooth vsync'd present. 0 = off, 1 = borderless-fullscreen, 2 = resizable window. Requires DirectDraw on."
-
+label       = "Display (1 = borderless full screen, 2 = window, 0 = the game's own small window)"
+description = "How the loader shows the game. 1 / 2: widescreen, smooth scaling, mod panels in the game window. 0 = leave the game's own window alone. Display Settings in the game's Options wins over this row."
 
 [config.ddraw_window_scale]
 type        = "int"
-default     = 1
-min         = 1
-max         = 6
-label       = "Windowed takeover: starting size (x 640x480)"
-description = "The window opens at this whole multiple of the game's 640x480 (shrunk to fit the screen)."
+default     = 0
+min         = 0
+max         = 8
+label       = "Window size (x 640x480; 0 = the largest that fits)"
+description = "In window mode: the window opens at this whole multiple of the game's picture (shrunk to fit the screen)."
 
 [config.ddraw_snap]
 type        = "bool"
-default     = true
+default     = false
 label       = "Windowed takeover: snap resizes to whole multiples"
 description = "Dragging the window edge snaps it to 1x / 2x / 3x ... of 640x480."
 
 [config.ddraw_integer]
 type        = "bool"
-default     = true
+default     = false
 label       = "Integer scaling (pixel-exact)"
 description = "Draw the game at the largest whole multiple that fits (black borders, e.g. maximized or fullscreen); off = fill the window keeping the aspect (sharp-bilinear)."
 
@@ -113,3 +112,15 @@ type        = "bool"
 default     = false
 label       = "Dev profiler (per-frame timing)"
 description = "Log the loader's per-frame overhead (safepoint drain, UI build, roster scan) avg/max every 5s to oss_modloader.log."
+
+[config.bootscreen]
+type        = "bool"
+default     = true
+label       = "Loading screen"
+description = "The loader's loading screen in the game window while the game starts."
+
+[config.bootguard]
+type        = "bool"
+default     = true
+label       = "Ask after failed starts"
+description = "When the last two starts never reached the title, the next one offers: without mods, reset settings, or try again."

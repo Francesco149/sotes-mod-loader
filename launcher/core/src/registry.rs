@@ -179,11 +179,19 @@ impl Registry {
 }
 
 impl Mod {
-    /// The version the launcher shows by default (newest = first, per the contract). `None`
-    /// for a not-yet-released mod (empty `versions`).
+    /// The version the launcher shows by default: the highest one (the contract lists them newest first, but an entry
+    /// appended at the end must not hide an update). `None` for a not-yet-released mod (empty `versions`).
     pub fn latest(&self) -> Option<&Version> {
-        self.versions.first()
+        self.versions.iter().reduce(|best, v| if newer(&v.version, &best.version) { v } else { best })
     }
+}
+
+/// Whether version `a` is newer than `b` (dot / dash parts, numbers compared as numbers).
+pub fn newer(a: &str, b: &str) -> bool {
+    let key = |v: &str| -> Vec<(u64, String)> {
+        v.split(['.', '-']).map(|p| p.parse::<u64>().map_or((0, p.to_owned()), |n| (n, String::new()))).collect()
+    };
+    key(a) > key(b)
 }
 
 #[cfg(test)]
@@ -241,6 +249,14 @@ mod tests {
             _ => panic!("file[0] should be a download"),
         }
         assert!(matches!(&v.files[1], FileSpec::UserSupplied { optional: false, .. }));
+    }
+
+    #[test]
+    fn latest_is_the_highest_version_in_any_order() {
+        let v = |s: &str| Version { version: s.into(), ..serde_json::from_str(r#"{"version":"0","files":[]}"#).unwrap() };
+        let mut m: Mod = serde_json::from_str(r#"{"id":"x","name":"X"}"#).unwrap();
+        m.versions = vec![v("1.0.0"), v("1.0.10"), v("1.0.9")];
+        assert_eq!(m.latest().unwrap().version, "1.0.10");
     }
 
     #[test]

@@ -15,6 +15,29 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## 0.2.0 (2026-12-11): fresh and broken installs, boot screens — NOT RELEASED YET
+
+A player's report (Windows 10, SE, the old voice patch there before): no mods after the install, an ImGui assertion box at
+the start unless most loader settings were off, "2x" doing nothing.  Causes and fixes:
+- **Assertion:** `ui_start` chose companion window / overlay from `ddraw_takeover` in the cfg; the Display mod turned the
+  takeover on at its init → both, in ImGui's one global context.  Every fresh Windows install with that mod.  Now the host
+  follows the presenter (`ui_companion_tick`), contexts are per thread and ImGui assertions only log (`oss_imconfig.h`).
+- **No mods / settings:** the setup ran on Linux only.  Windows opens it too when due (`platform::windows_needs_setup`,
+  `oss_installed.json` `setup_rev` / `offered`): loader, all released mods pre-picked, old settings → `oss_loader.cfg.bak`,
+  Play.  Later: *Set up / repair*.  The exe embeds the loader (running it from inside the zip works).
+- **2x → 1x:** the process wasn't DPI-aware (1080p at 125 % looked like 1536x864).  Now it is while the loader presents.
+- **Defaults live in the loader** (`ddp_boot_config`, `gfx_boot_config`): no cfg = borderless, the screen's aspect and
+  refresh rate, sharp (USER 2026-12-11); windowed = the largest multiple that fits.  Display 0.1.2 offers what fits the
+  screen.  `sml` runs keep takeover off / 60 fps unless `--player` or `--mods display`.
+- **`core/bootui.c`** (from the Recettear loader): loading screen + setup / failure / recovery screens in the game's window.
+  Threads: `loader.c` above `bootstrap_thread`.  **`core/bootguard.c`:** two starts that never got to 300 frames → asks:
+  without mods / reset settings / try again.
+- **`core/verfwd.c`:** version.dll forwards to the system DLL at run time; `realver.dll` is only a fallback.  The launcher
+  replaces the old voice patch and never chains another tool's DLL (kept as `version.dll.oss-orig`).
+- Gate: `tests/boot.sh`.  **Open:** the Deck (STEAMDECK.md queue 0); the reporter's "laggy with 4+ enemies + Blizzard" was
+  not reproduced (11 actors on a Win10 laptop: 60 fps, 272 uncapped; Blizzard itself not tried).
+- Release order: loader 0.2.0 first, then `tools/release_mod.py display` (0.1.2) + the registry.
+
 ## Steam Deck (2026-12-06) — read `docs/STEAMDECK.md`
 
 Both Steam editions run modded on the owner's Deck with no launch options.  Loader: `core/bgmfix.c` (Proton can't

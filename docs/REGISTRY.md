@@ -73,7 +73,7 @@ the launcher merges them).
   - `id` — unique within the source; the on-disk `mods\<id>\` name and the update key.
   - `name` / `description` / `keywords` — what the launcher searches + displays.
   - `target_games` — profile ids the mod supports (the launcher warns on a mismatch).
-  - `versions[]` — newest first; the launcher shows the latest and offers older ones.
+  - `versions[]` — newest first; the launcher shows the highest version, whatever the order, and offers older ones.
 - **`versions[]`** — per version:
   - `version` — semver; the update check compares against the installed version.
   - `released` — ISO date; `notes` — **release notes**, shown before an update is applied.
@@ -96,7 +96,7 @@ the launcher merges them).
 4. **Update** — for each installed mod, if a newer `version` exists, show its `notes`,
    then apply on confirm. Downgrade/pin also supported.
 5. **Launch** — start the game with the loader present (writes/updates the game-dir
-   `version.dll` + `realver.dll` first, exactly like the current PowerShell one-liner).
+   `version.dll` first).
 
 The on-disk install layout is identical to a hand install (MOD-FORMAT.md): the launcher
 is a convenience over the same `mods\` folder, never a separate runtime.

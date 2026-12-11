@@ -467,10 +467,10 @@ max = 20"#,
         assert_eq!(takeover.kind, FieldKind::Int);
 
         let mut kv = KvFile::new();
-        assert_eq!(takeover.current(&kv, ""), ConfigValue::Int(0)); // unset -> default
-        takeover.store(&mut kv, "", ConfigValue::Int(2)); // stored under a BARE key
-        assert_eq!(kv.get("ddraw_takeover"), Some("2"));
+        assert_eq!(takeover.current(&kv, ""), ConfigValue::Int(1)); // unset -> default
+        takeover.store(&mut kv, "", ConfigValue::Int(1)); // stored under a BARE key
+        assert_eq!(kv.get("ddraw_takeover"), Some("1"));
         assert_eq!(kv.get("loader.ddraw_takeover"), None); // NOT namespaced
-        assert_eq!(takeover.current(&kv, ""), ConfigValue::Int(2));
+        assert_eq!(takeover.current(&kv, ""), ConfigValue::Int(1));
     }
 }

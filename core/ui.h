@@ -32,9 +32,12 @@ void ui_init(struct lua_State *L);
 // Push the shared `ui` table onto L (for push_mod_table -> mod.ui).  No-op-safe before ui_init.
 void ui_push_table(struct lua_State *L);
 
-// Spawn the UI thread (the loader-owned companion window).  Idempotent.  key_toggle is the VK code
+// Turn the UI on (the host — overlay or companion window — follows the presenter).  Idempotent.  key_toggle is the VK code
 // to show/hide the window (0 = default F10).  build_hz is the engine-side snapshot rate (0 = 30).
 void ui_start(int key_toggle, int build_hz);
+
+// ENGINE THREAD, after each frame: opens the companion window when the takeover presenter isn't what shows the game.
+void ui_companion_tick(int takeover);
 
 // ENGINE THREAD: run the mod.ui callbacks + publish a fresh snapshot.  Called from the executor
 // safepoint every frame; self-throttled to build_hz.  A no-op until ui_start ran (UI disabled).

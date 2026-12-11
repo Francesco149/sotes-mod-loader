@@ -11,7 +11,6 @@
 #   tools/dev-launch.sh 'C:\oss-ennse-voice-repro\stock' sotes-trainer-oss.exe
 #
 # Kill by EXACT pid (tasklist.exe/taskkill.exe, never pkill) before re-staging — a running game locks
-# version.dll.  realver.dll (the real Windows version.dll the proxy forwards to) must already be there.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -20,7 +19,6 @@ MODS_REPO="${MODS_REPO:-$ROOT/../sotes-mods}"
 MODS="${MODS:-autoload dashboard}"
 
 [ -d "$STOCK" ] || { echo "!! scratch install not found: $STOCK" >&2; exit 1; }
-[ -f "$STOCK/realver.dll" ] || echo "!! warning: $STOCK/realver.dll missing — the proxy has nothing to forward to"
 
 # 1) loader — build incrementally (unless SKIP_BUILD=1), then copy over version.dll
 if [ "${SKIP_BUILD:-0}" != 1 ]; then

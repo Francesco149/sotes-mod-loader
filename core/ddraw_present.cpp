@@ -15,6 +15,7 @@
 extern "C" {
 #include "lua.h"
 #include "lauxlib.h"
+#include "config.h"
 }
 
 #define DIRECTDRAW_VERSION 0x0700
@@ -100,7 +101,7 @@ static int  g_vsync = 1;     // Present(1, 0) vs Present(0, 0)
 static int  g_pend_mode = -1, g_pend_scale = -1, g_pend_filter = -1;   // mod.gfx.apply requests (next present)
 static int  g_last_w = 640, g_last_h = 480;   // the last presented frame's size (cursor mapping)
 static int  g_snap = 1;      // config ddraw_snap: windowed-takeover resizes snap to whole multiples of 640x480
-static int  g_winscale = 1;  // config ddraw_window_scale: the windowed takeover's starting size (x 640x480)
+static int  g_winscale;      // config ddraw_window_scale: the windowed takeover's starting size (x 640x480); 0 = the largest that fits
 extern "C" void ddp_set_takeover(int mode) { g_tk_mode = mode; }
 extern "C" void ddp_set_vsync(int on) { g_vsync = on != 0; }
 // oss_loader.cfg ddraw_filter (the launcher's Scaling row): pixel = whole multiples, sharp = sharp-bilinear fill,
@@ -199,10 +200,10 @@ static uint8_t *g_badge; static int g_badge_w, g_badge_h, g_badge_mods = -1, g_b
 static void badge_build(int mods, int stack) {
     char l[3][96];
     _snprintf(l[0], 96, "Mod Loader");
-    _snprintf(l[1], 96, "%s  \xB7  %d mod%s", OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    _snprintf(l[1], 96, "%s  -  %d mod%s", OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
     _snprintf(l[2], 96, "F10: panels");
     char one[300];
-    _snprintf(one, sizeof one, "%s %s  \xB7  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
+    _snprintf(one, sizeof one, "%s %s  -  %d mod%s loaded  \xB7  F10: mod panels", OSS_ML_NAME, OSS_ML_VERSION, mods, mods == 1 ? "" : "s");
     const char *lines[3]; int n;
     if (stack) { lines[0] = l[0]; lines[1] = l[1]; lines[2] = l[2]; n = 3; } else { lines[0] = one; n = 1; }
     HDC dc = CreateCompatibleDC(NULL);
@@ -479,35 +480,93 @@ static const char *PS_SHARP =
     "float2 cd=(tx-tf)-0.5;float2 rr=0.5-0.5/sc;float2 f=(cd-clamp(cd,-rr,rr))*sc+0.5;"
     "return t.Sample(s,(tf+f)/srcSize);}";
 
-static bool e_create(HWND hwnd) {
+// The desktop's scale (1 = 100 %), for the mod panels: the process is DPI-aware while the loader presents.
+extern "C" float ddp_ui_scale(void) {
+    static float u;
+    if (u <= 0) { HDC dc = GetDC(NULL); int dpi = dc ? GetDeviceCaps(dc, LOGPIXELSX) : 96; if (dc) ReleaseDC(NULL, dc); u = dpi > 96 ? dpi / 96.0f : 1.0f; }
+    return u;
+}
+// The largest whole multiple of a vw x 480 picture whose window (frame included) fits the monitor's work area.
+static int max_scale(HWND hwnd, int vw) {
+    HMONITOR mon = hwnd ? MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) : MonitorFromPoint(POINT{0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    MONITORINFO mi; mi.cbSize = sizeof mi; if (!GetMonitorInfoA(mon, &mi)) return 1;
+    int aw = mi.rcWork.right - mi.rcWork.left, ah = mi.rcWork.bottom - mi.rcWork.top, k = 8;
+    for (; k > 1; k--) {
+        RECT r = { 0, 0, vw * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, WS_OVERLAPPEDWINDOW, FALSE);
+        if (r.right - r.left <= aw && r.bottom - r.top <= ah) break;
+    }
+    return k;
+}
+// DllMain, before any window.  Not DPI-aware, Windows shrank the desktop it showed us (1920x1080 at 125 % = 1536x864): a 2x
+// window "didn't fit" and silently opened at 1x, stretched blurry.  The game's own small window (takeover off) stays as is.
+extern "C" void ddp_boot_dpi(void) { if (g_tk_mode) SetProcessDPIAware(); }
+
+// Give the game window its takeover shape: borderless (WS_POPUP over the monitor) or a normal RESIZABLE window, N x the
+// view, centred on the work area.  The game keeps rendering to its fixed back buffer whatever the window's size.  Used
+// by the boot screens (core/bootui.c, right after the game creates its window: `vw` = the view width it is going to
+// have) and again by the first present — the same result, so the window doesn't jump.  The client size in cw / ch.
+static bool shape_window(HWND hwnd, int vw, int *cw, int *ch) {
     HMONITOR mon = MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi; mi.cbSize = sizeof mi; if (!GetMonitorInfoA(mon, &mi)) return false;
-    // The game keeps rendering to its fixed 640x480 back-buffer surface (unaffected by window size) — we
-    // just present it scaled.  Two takeover shapes: borderless-fullscreen (WS_POPUP over the monitor) or
-    // a normal RESIZABLE window (2x game res, centered on the work area).  mw/mh = the swapchain (client)
-    // size either way.
-    int mw, mh;
     LONG st = GetWindowLongA(hwnd, GWL_STYLE);
     if (g_tk_mode == 2) {
         LONG wst = (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW;
         SetWindowLongA(hwnd, GWL_STYLE, wst);
         RECT wa = mi.rcWork; int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
-        int k = g_winscale, winw, winh;                                    // N x 640x480 client, shrunk to fit
+        int k = g_winscale ? g_winscale : 8, winw, winh;                                    // N x 640x480 client, shrunk to fit
         for (;; k--) {
-            RECT r = { 0, 0, gfx_view_w() * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, wst, FALSE);
+            RECT r = { 0, 0, vw * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, wst, FALSE);
             winw = r.right - r.left; winh = r.bottom - r.top;
             if (k <= 1 || (winw <= aw && winh <= ah)) break;
         }
         if (winw > aw) winw = aw;
         if (winh > ah) winh = ah;
         SetWindowPos(hwnd, HWND_TOP, wa.left + (aw - winw) / 2, wa.top + (ah - winh) / 2, winw, winh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
-        RECT cr; GetClientRect(hwnd, &cr); mw = cr.right - cr.left; mh = cr.bottom - cr.top;
-        if (mw <= 0 || mh <= 0) { mw = gfx_view_w() + g_dock_w; mh = 480; }
+        RECT cr; GetClientRect(hwnd, &cr); *cw = cr.right - cr.left; *ch = cr.bottom - cr.top;
+        if (*cw <= 0 || *ch <= 0) { *cw = vw + g_dock_w; *ch = 480; }
     } else {
         SetWindowLongA(hwnd, GWL_STYLE, (st & ~(WS_CAPTION|WS_THICKFRAME|WS_MINIMIZEBOX|WS_MAXIMIZEBOX|WS_SYSMENU|WS_DLGFRAME|WS_BORDER)) | WS_POPUP);
-        mw = mi.rcMonitor.right - mi.rcMonitor.left; mh = mi.rcMonitor.bottom - mi.rcMonitor.top;
-        SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, mw, mh, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
+        *cw = mi.rcMonitor.right - mi.rcMonitor.left; *ch = mi.rcMonitor.bottom - mi.rcMonitor.top;
+        SetWindowPos(hwnd, HWND_TOP, mi.rcMonitor.left, mi.rcMonitor.top, *cw, *ch, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
     }
+    return true;
+}
+static void monitor_output(HWND hwnd);
+extern "C" int ddp_boot_shape(void *hwnd) {
+    if (!g_tk_mode || !hwnd) return 0;
+    monitor_output((HWND)hwnd);
+    int cw, ch;
+    return shape_window((HWND)hwnd, gfx_view_w_planned(), &cw, &ch) ? 1 : 0;
+}
+
+// The display settings at boot, decided once for every consumer (the window shape, the presenter, the UI host):
+// oss_mods.cfg display.* (the Options page) > oss_loader.cfg > borderless on the whole screen, sharp, with the screen's
+// aspect and refresh rate (gfx_boot_config) — what a player gets with no file (USER 2026-12-11).
+extern "C" void ddp_boot_config(void) {
+    const char *d = config_mod_get("display.display"), *pi = config_mod_get("loader.ddraw_integer"), *pd = config_mod_get("loader.ui_dock");
+    int mode = config_get_int("ddraw_takeover", 1);
+    if (d && !_stricmp(d, "borderless")) mode = 1; else if (d && !_stricmp(d, "windowed")) mode = 2;
+    g_tk_mode = config_get_bool("ddraw", 1) && mode >= 0 && mode <= 2 ? mode : 0;
+    const char *sc = config_mod_get("display.scale");
+    g_winscale = sc && atoi(sc) > 0 ? atoi(sc) : config_get_int("ddraw_window_scale", 0);
+    if (g_winscale < 0 || g_winscale > 8) g_winscale = 0;
+    const char *f = config_mod_get("display.filter");
+    if (!f || !*f) f = config_get_str("ddraw_filter", "");
+    if (!*f) f = config_get_str("ddraw_integer", NULL) ? (config_get_bool("ddraw_integer", 0) ? "pixel" : "sharp") : "sharp";
+    if (pi) f = atoi(pi) ? "pixel" : "sharp";            // the panel's "Pixel-perfect scaling" checkbox
+    g_integer = !_stricmp(f, "pixel"); g_smooth = !_stricmp(f, "smooth");
+    g_snap = pi ? g_integer : config_get_bool("ddraw_snap", g_integer);
+    const char *v = config_mod_get("display.vsync");
+    g_vsync = v && *v ? !_stricmp(v, "on") : config_get_bool("vsync", 1);
+    ddp_set_dock(pd ? atoi(pd) != 0 : config_get_bool("ui_dock", 0), config_get_int("ui_dock_width", 380));
+    ml_log("[ddraw] display at boot: %s, window size %d%s, %s, vsync %s", g_tk_mode == 1 ? "borderless" : g_tk_mode == 2 ? "windowed" : "the game's own",
+           g_winscale, g_winscale ? "x" : " (the largest that fits)", g_smooth ? "smooth" : g_integer ? "pixel" : "sharp", g_vsync ? "on" : "off");
+}
+extern "C" int ddp_boot_mode(void) { return g_tk_mode; }
+
+static bool e_create(HWND hwnd) {
+    int mw, mh;                                          // the swapchain (client) size
+    if (!shape_window(hwnd, gfx_wide_capable() ? gfx_view_w_planned() : 640, &mw, &mh)) return false;
 
     DXGI_SWAP_CHAIN_DESC sd; ZeroMemory(&sd, sizeof sd);
     sd.BufferCount = 2; sd.BufferDesc.Width = mw; sd.BufferDesc.Height = mh;
@@ -656,7 +715,7 @@ static void apply_gfx_requests(HWND hwnd) {
                          mi.rcMonitor.bottom - mi.rcMonitor.top, SWP_FRAMECHANGED | SWP_SHOWWINDOW);
         } else {
             SetWindowLongA(hwnd, GWL_STYLE, (st & ~WS_POPUP) | WS_OVERLAPPEDWINDOW);
-            if (scale < 1) scale = g_winscale;
+            if (scale < 1) scale = g_winscale ? g_winscale : max_scale(hwnd, gfx_view_w());
         }
         ml_log("[ddraw] display mode -> %s", mode == 1 ? "borderless" : "windowed");
     }
@@ -666,7 +725,7 @@ static void apply_gfx_requests(HWND hwnd) {
         LONG st = GetWindowLongA(hwnd, GWL_STYLE);
         MONITORINFO mi; mi.cbSize = sizeof mi; GetMonitorInfoA(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mi);
         RECT wa = mi.rcWork; int aw = wa.right - wa.left, ah = wa.bottom - wa.top;
-        int k = g_winscale, ww, wh;
+        int k = g_winscale ? g_winscale : 8, ww, wh;
         for (;; k--) {
             RECT r = { 0, 0, vw * k + g_dock_w, 480 * k }; AdjustWindowRect(&r, st, FALSE);
             ww = r.right - r.left; wh = r.bottom - r.top;
@@ -685,9 +744,10 @@ static void ddp_engine_present(HWND hwnd, const Frame *f) {
     if (!f || !f->buf || f->w <= 0 || f->h <= 0) return;
     if (!g_e_ready) {   // create fail -> stays 0 -> game presents (fallback)
         monitor_output(hwnd);   // aspect "auto" sizes the first window
-        if (!e_create(hwnd)) return;
-        g_e_ready = 1; g_win_vw = gfx_view_w();
+        if (!e_create(hwnd)) { g_tk_mode = 0; return; }   // the game's own present (and the companion window) from here on
+        g_e_ready = 1;
         gfx_set_presenting(1);
+        g_win_vw = gfx_view_w();
         monitor_output(hwnd);
     }
     if (g_pend_dock >= 0 || g_pend_int >= 0) apply_requests(hwnd);
@@ -859,11 +919,12 @@ extern "C" int ddp_lua_monitor(lua_State *L) {
     lua_pushinteger(L, w); lua_setfield(L, -2, "w");
     lua_pushinteger(L, h); lua_setfield(L, -2, "h");
     lua_pushinteger(L, hz); lua_setfield(L, -2, "hz");
+    lua_pushinteger(L, max_scale(g_game_hwnd, gfx_view_w_planned())); lua_setfield(L, -2, "max_scale");   // api 1.20
     return 1;
 }
 extern "C" int ddp_lua_info(lua_State *L) {   // table on top
     lua_pushstring(L, mode_name(g_e_ready ? g_tk_mode : 0)); lua_setfield(L, -2, "display");
-    lua_pushinteger(L, g_winscale); lua_setfield(L, -2, "scale");
+    lua_pushinteger(L, g_winscale ? g_winscale : max_scale(g_game_hwnd, gfx_view_w_planned())); lua_setfield(L, -2, "scale");
     lua_pushstring(L, filter_name()); lua_setfield(L, -2, "filter");
     lua_pushboolean(L, g_vsync); lua_setfield(L, -2, "vsync");
     lua_pushinteger(L, g_e_bbw); lua_setfield(L, -2, "client_w");

@@ -43,6 +43,8 @@ void exec_on_frame_c(OssJobFn fn, void *user);  // run fn(user) every frame (reg
 int  exec_bootstrap(void);   // find + subclass the game window, post bootstrap; 1 = armed, 0 = fallback
 int  exec_armed(void);       // 1 once the safepoint hook is installed
 void exec_keepactive(void);  // keep the game ticking while its window is unfocused (dev; WM_ACTIVATEAPP re-post)
+void  exec_set_window(void *hwnd);   // the game's window, as it is created (core/bootui.c); exec_bootstrap waits for it
+int   exec_boot_settled(void); // the frame hook is armed, or the bootstrap gave up
 void *exec_game_hwnd(void);  // the subclassed game window (HWND; void* to keep windows.h out of the header); NULL until bootstrap
 uint32_t exec_ti_mgr(void);  // the captured input manager (safepoint `this`); 0 until the first frame
 uint32_t exec_sp_now(void);  // the safepoint poll's timestamp (arg1); for input-record injection

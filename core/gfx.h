@@ -13,6 +13,8 @@ void gfx_early_init(void);
 
 // the logical view the game renders this frame: width (640 = stock) x 480.  Engine thread.
 int  gfx_view_w(void);
+int  gfx_view_w_planned(void);   // the width it is going to have (the boot screens: before the surfaces exist)
+void gfx_boot_config(void);      // aspect / hud / fps from the cfg files (DllMain; again after a settings reset)
 // the back buffer is physically wider than 640 (wide was armed at boot)
 int  gfx_wide_capable(void);
 // set the aspect: "4:3" / "16:10" / "16:9" / "21:9" / "auto" (= the output's shape, via gfx_set_output)

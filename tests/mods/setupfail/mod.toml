@@ -1,0 +1,9 @@
+[mod]
+id          = "setupfail"
+name        = "Failing setup"
+version     = "0.0.1"
+authors     = ["tests"]
+
+[setup]
+version     = "1"
+summary     = "Test only: always fails."

@@ -27,18 +27,21 @@ the 2012 English release).  You need your own copy of the game.  Website: https:
 
 Install (Windows)
   1. Unzip this folder anywhere (not inside the game folder).
-  2. Run sotes-launcher.exe.  It finds the Steam install (Auto-detect); otherwise Browse to the game folder.
+  2. Run sotes-launcher.exe.  It finds the Steam install; otherwise it asks for the game folder.
      Unsigned: SmartScreen may ask - More info -> Run anyway.
-  3. Browse -> install the mods you want.
-  4. Launch -> "Launch game".  The launcher puts the loader (version.dll, and realver.dll = a copy of Windows'
-     own version.dll) beside the game exe; nothing else in the game folder is changed and the exe is never modified.
+  3. Pick the mods (all are picked to begin with) and press "Install", then "Play".  The launcher puts the loader
+     (version.dll) and the mods beside the game exe; the game's own files and your saves are not changed.
      From then on, start the game from Steam as usual.
+
+Update, or something is off
+  Run the new sotes-launcher.exe: "Update and repair" fixes an older or broken install (also one with the old Japanese
+  voice patch) and puts the settings back to the recommended ones.  Any time: Launch tab -> "Set up / repair".
 
 Steam Deck / Linux (Steam + Proton)
   Download FortuneSummonersModLauncher (a separate file on the release page), double-click it in Desktop Mode,
-  press "Install Fortune Summoners Mods", return to Gaming Mode: "Fortune Summoners Mods" in your library plays
+  press "Install", return to Gaming Mode: "Fortune Summoners Mods" in your library plays
   (English / Japanese / the 2012 edition / stock), switches mods and holds the settings.  It also makes the game's
-  music playable under Proton from your own game files.  Hold L1 while the game starts for a run without mods.
+  music playable under Proton from your own game files.  Hold L1 during the loading screen for a run without mods.
 
 In game
   - Options (title screen, or F1 -> System -> Options) has the mods' pages after Graphics Settings.
@@ -71,10 +74,9 @@ def main():
     ver = re.search(r'OSS_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
     if not a.no_build:
         sh("nix", "develop", "--command", "make", "-C", "core", "-j16")
-        env = dict(os.environ); env.pop("SML_EMBED_DLL", None)          # Windows: the version.dll beside the exe
+        env = dict(os.environ, SML_EMBED_DLL=DLL)      # both carry the loader (Windows: run from inside the zip works too)
         sh("nix", "develop", ".#launcher", "--command", "cargo", "build", "--manifest-path", "launcher/Cargo.toml",
            "-p", "sml-gui", "--release", "--target", "x86_64-pc-windows-gnu", env=env)
-        env["SML_EMBED_DLL"] = DLL
         sh("nix", "develop", ".#launcher", "--command", "cargo", "zigbuild", "--manifest-path", "launcher/Cargo.toml",
            "-p", "sml-gui", "--release", "--target", "x86_64-unknown-linux-gnu.2.28", env=env)
     name = f"sotes-mod-loader-{ver}"
@@ -101,8 +103,8 @@ def main():
     shutil.copy(LINUX, lin); os.chmod(lin, 0o755)
     if open(DLL, "rb").read() not in open(lin, "rb").read():
         sys.exit("FortuneSummonersModLauncher doesn't embed this build's version.dll (SML_EMBED_DLL)")
-    if open(DLL, "rb").read() in open(EXE, "rb").read():
-        print("note: sotes-launcher.exe embeds the DLL too (fine; it prefers the embedded copy)")
+    if open(DLL, "rb").read() not in open(EXE, "rb").read():
+        sys.exit("sotes-launcher.exe doesn't embed this build's version.dll (SML_EMBED_DLL)")
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
     print(f"release: gh release create v{ver} {z} {stable} {lin} -t 'SotES Mod Loader {ver}' -F NOTES.md --latest")
 
