@@ -2722,7 +2722,7 @@ dependencies = [
 
 [[package]]
 name = "sml-core"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "hex",
@@ -2736,7 +2736,7 @@ dependencies = [
 
 [[package]]
 name = "sml-gui"
-version = "0.1.2"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "eframe",

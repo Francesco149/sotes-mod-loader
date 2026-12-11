@@ -38,7 +38,17 @@ pub fn fetch_registry<F: Fetcher>(fetcher: &F, url: &str) -> Result<Registry> {
 pub struct InstalledManifest {
     #[serde(default)]
     pub mods: BTreeMap<String, InstalledMod>,
+    /// The setup's revision that last ran here ([`SETUP_REV`]; 0 = never / a launcher before 0.2).
+    #[serde(default)]
+    pub setup_rev: u32,
+    /// Every mod the setup has offered here: one the player left out or removed isn't picked again by the next setup.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offered: Vec<String>,
 }
+
+/// Raised when an existing install needs the setup again (its settings / mods went wrong in a way the setup heals).
+/// 1 = launcher 0.2: Windows installs before it got no mods and no settings, and the Display mod crashed them.
+pub const SETUP_REV: u32 = 1;
 
 /// One installed mod: the version present and the game-dir-relative files it placed.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -48,6 +58,29 @@ pub struct InstalledMod {
     pub source: Option<String>,
     /// Dests (relative to the game dir) this mod placed — the exact removal set.
     pub files: Vec<String>,
+}
+
+/// Put the loader's settings back to the recommended ones: `oss_loader.cfg` → `oss_loader.cfg.bak`, the loader's own
+/// `loader.*` rows of `oss_mods.cfg` dropped.  The mods' settings and everything else stay.  Returns whether anything changed.
+pub fn reset_loader_settings(game: &GameDir) -> Result<bool> {
+    let (c, m) = (game.oss_loader_cfg(), game.oss_mods_cfg());
+    let mut changed = false;
+    if c.is_file() {
+        let bak = game.root.join("oss_loader.cfg.bak");
+        let _ = std::fs::remove_file(&bak);
+        std::fs::rename(&c, &bak).with_context(|| format!("keeping {} as {}", c.display(), bak.display()))?;
+        changed = true;
+    }
+    let mut kv = crate::cfg::KvFile::load(&m).unwrap_or_default();
+    let n = kv.len();
+    kv.remove_prefix("loader.");
+    if kv.len() != n {
+        kv.write_oss_mods(&m)?;
+        changed = true;
+    }
+    // the game's "didn't finish starting" counter starts over too
+    let _ = std::fs::remove_file(game.root.join("oss_boot.state"));
+    Ok(changed)
 }
 
 impl InstalledManifest {
@@ -311,6 +344,19 @@ mod tests {
             target_games: vec![],
             versions: vec![],
         }
+    }
+
+    #[test]
+    fn reset_keeps_a_backup_and_the_mods_settings() {
+        let (_td, g) = game();
+        std::fs::write(g.oss_loader_cfg(), "ui=false\nddraw_takeover=0\n").unwrap();
+        std::fs::write(g.oss_mods_cfg(), "loader.ui_dock = 1\nwardrobe.arche = hair=Red\n").unwrap();
+        assert!(reset_loader_settings(&g).unwrap());
+        assert!(!g.oss_loader_cfg().exists());
+        assert!(std::fs::read_to_string(g.root.join("oss_loader.cfg.bak")).unwrap().contains("ui=false"));
+        let m = std::fs::read_to_string(g.oss_mods_cfg()).unwrap();
+        assert!(m.contains("wardrobe.arche = hair=Red") && !m.contains("ui_dock"));
+        assert!(!reset_loader_settings(&g).unwrap());
     }
 
     #[test]

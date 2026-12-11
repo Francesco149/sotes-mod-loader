@@ -51,7 +51,7 @@ Roadmap (P6 voice mod → P7 trainer → P8 launcher): [`docs/DESIGN.md`](docs/D
 core/        the loader host — proxy version.dll + LuaJIT runtime + (P1+) mem/hooks/exec/UI
   loader.c       DllMain, proxy attach, mods\ scan (native + Lua)
   lua_host.c     LuaJIT bring-up, the mod.* table, per-mod isolation
-  version.def    the 17 version.dll export forwards → realver
+  version.def    the 17 version.dll exports (forwarded to the system DLL by verfwd.c)
   Makefile       cross-builds LuaJIT (static, JIT off) then version.dll
   test/          on-target smoke tests (lj_smoke.c)
 launcher/    the package-manager launcher (ImGui) — later phase (P8)
@@ -72,8 +72,8 @@ nix develop --command make -C core        # -> build/version.dll
 ## Install
 
 **Players:** the [latest release](https://github.com/Francesco149/sotes-mod-loader/releases/latest) —
-Windows: `sotes-mod-loader.zip` (= `sotes-mod-loader-<version>.zip`; unzip anywhere, run `sotes-launcher.exe`: Browse → install mods, Launch →
-Launch game); Steam Deck / Linux: `FortuneSummonersModLauncher` (double-click in Desktop Mode → *Install Fortune
+Windows: `sotes-mod-loader.zip` (= `sotes-mod-loader-<version>.zip`; unzip anywhere, run `sotes-launcher.exe` → *Install* → *Play*: the loader, the mods and good
+settings in one go; an older or broken install gets *Update and repair*); Steam Deck / Linux: `FortuneSummonersModLauncher` (double-click in Desktop Mode → *Install Fortune
 Summoners Mods*).  Step by step with pictures: the [website](https://francesco149.github.io/sotes-mod-loader/).
 Release build: `tools/release.py` (both downloads; `--smoke --game DIR --registry URL --install ID --proxy --launch`
 runs the launcher's install path headless for a release check).
@@ -82,7 +82,6 @@ runs the launcher's install path headless for a release check).
 
 ```
 version.dll             <- build/version.dll (this loader)
-realver.dll             <- a copy of C:\Windows\SysWOW64\version.dll
 mods\<name>\init.lua     <- one or more Lua mods
 mods\<name>.dll          <- and/or native mods
 ```

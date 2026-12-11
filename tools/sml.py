@@ -211,13 +211,23 @@ def cmd_up(a):
                 break
         else:
             die(f"mod {mname}: not in {MODS_REPO}/mods, examples/ or tests/mods/")
+    # tests: the game's own 640x480 window at 60 unless a run asks for more (the loader's own default is a player's:
+    # windowed 2x, the screen's aspect and rate).  --player = exactly a player's fresh install: no oss_loader.cfg at all
     cfg = {"ui": "0", "keepactive": "1", "skip_launcher": "1"}
+    if "display" not in (a.mods or "").split(","):
+        cfg.update(ddraw_takeover="0", fps="60")
     for kv in a.cfg or []:
         k, _, v = kv.partition("=")
         cfg[k] = v
-    with open(os.path.join(d, "oss_loader.cfg"), "w") as f:
-        for k, v in cfg.items():
-            f.write(f"{k}={v}\n")
+    if a.player and a.cfg:
+        die("--player means no oss_loader.cfg: drop --cfg")
+    if not a.player:
+        with open(os.path.join(d, "oss_loader.cfg"), "w") as f:
+            for k, v in cfg.items():
+                f.write(f"{k}={v}\n")
+    if a.bootstate:                       # as if the last N starts never finished (core/bootguard.c)
+        with open(os.path.join(d, "oss_boot.state"), "w") as f:
+            f.write(f"fails={a.bootstate}\nstage=Loading mods (1 of 1): display\n")
     if a.modcfg:                          # per-mod settings (oss_mods.cfg: "mod.key = value"), as a player saved them
         with open(os.path.join(d, "oss_mods.cfg"), "w") as f:
             for kv in a.modcfg:
@@ -231,7 +241,7 @@ def cmd_up(a):
     port = free_port()
     slot = free_slot()
     log = open(os.path.join(d, "x.log"), "w")
-    xv = subprocess.Popen(["Xvfb", f":{disp}", "-screen", "0", "1024x768x24", "-nolisten", "tcp"],
+    xv = subprocess.Popen(["Xvfb", f":{disp}", "-screen", "0", (a.screen or "1024x768") + "x24", "-nolisten", "tcp"],
                           stdout=log, stderr=log, start_new_session=True)
     for _ in range(100):
         if os.path.exists(f"/tmp/.X11-unix/X{disp}"):
@@ -476,6 +486,9 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("up"); p.add_argument("run"); p.add_argument("--edition", default="ense-en")
     p.add_argument("--mods"); p.add_argument("--saves", default="steam"); p.add_argument("--cfg", nargs="*")
+    p.add_argument("--player", action="store_true", help="a player's fresh install: no oss_loader.cfg")
+    p.add_argument("--screen", help="the X screen, WxH (default 1024x768)")
+    p.add_argument("--bootstate", type=int, help="pretend the last N starts never finished")
     p.add_argument("--modcfg", nargs="*", help="oss_mods.cfg entries mod.key=value (e.g. wardrobe.arche=hair=Red)")
     p.add_argument("--keep-config", action="store_true", help="also copy config.dat (settings + the last title pick)")
     p.add_argument("--keep-data", action="store_true", help="keep the run's mod_data (mods' first-time setup output) from the previous up")

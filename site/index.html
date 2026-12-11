@@ -16,7 +16,7 @@
   <i>Fortune Summoners: Secret of the Elemental Stone</i>. Free and open source. The game's exe and your saves are
   never modified.</p>
   <div class="meta">
-    <b>Loader</b> 0.1.2 &middot; <b>mods</b>: display 0.1.1, wardrobe 0.3.0, nav 0.1.0, recettear 0.4.1, trainer 0.2.0,
+    <b>Loader</b> 0.2.0 &middot; <b>mods</b>: display 0.1.2, wardrobe 0.3.0, nav 0.1.0, recettear 0.4.1, trainer 0.2.0,
     dashboard 1.0.1, autoload 1.0.0, testroom 0.4.1 &middot; <b>updated</b> 2026-12-06 &middot;
     <a href="https://github.com/Francesco149/sotes-mod-loader">loader source</a> &middot;
     <a href="https://github.com/Francesco149/sotes-mods">mods source</a> &middot; MIT
@@ -76,26 +76,25 @@
   <ol>
     <li>Download <b><a href="https://github.com/Francesco149/sotes-mod-loader/releases/latest/download/sotes-mod-loader.zip"><code>sotes-mod-loader.zip</code></a></b>
       from the <a href="https://github.com/Francesco149/sotes-mod-loader/releases/latest">latest release</a>; unzip it anywhere <b>outside</b> the game folder.</li>
-    <li>Run <b><code>sotes-launcher.exe</code></b>. It finds your Steam install (<i>Auto-detect</i>; or
-      <i>Browse&hellip;</i> to the game folder). Unsigned: SmartScreen may ask &mdash; <i>More info</i> &rarr;
+    <li>Run <b><code>sotes-launcher.exe</code></b>. It finds your Steam install (or asks
+      for the game folder). Unsigned: SmartScreen may ask &mdash; <i>More info</i> &rarr;
       <i>Run anyway</i>.</li>
-    <li><b>Browse</b> tab &rarr; <i>Install</i> the mods you want.</li>
-    <li><b>Launch</b> tab &rarr; <b>Launch game</b>. From then on, start the game from Steam as usual.</li>
+    <li>Press <b>Install</b> (untick any mod you don't want), then <b>Play</b>. From then on, start the game from Steam as usual.</li>
   </ol>
-  <p class="note">Switch a mod off in <i>Installed</i>. Remove everything: <i>Launch</i> &rarr; <b>Uninstall proxy</b>.</p>
+  <p class="note">Updating, or something is off: run the new launcher and press <b>Update and repair</b>. Switch a mod off in <i>Installed</i>. Remove everything: <i>Launch</i> &rarr; <b>Uninstall proxy</b>.</p>
 </div>
 <div id="deck-install">
   <h3>Steam Deck / Linux &mdash; no typing</h3>
   <ol>
     <li>Desktop Mode: download <b><a href="https://github.com/Francesco149/sotes-mod-loader/releases/latest/download/FortuneSummonersModLauncher"><code>FortuneSummonersModLauncher</code></a></b>
       from the <a href="https://github.com/Francesco149/sotes-mod-loader/releases/latest">latest release</a> and double-click it (allow it to run).</li>
-    <li>Press <b>Install Fortune Summoners Mods</b>. For each edition you own (Special Edition, the 2012 release) it
+    <li>Press <b>Install</b>. For each edition you own (Special Edition, the 2012 release) it
       installs the loader and the default mods, tells Proton to load it (no launch options), makes the music files
       from your own game (about 45 s) and adds <b>Fortune Summoners Mods</b> to your library.</li>
     <li>Return to Gaming Mode and start <b>Fortune Summoners Mods</b>: Play English / Play Japanese / Play the 2012
       edition / Play stock / Mods / Settings.</li>
   </ol>
-  <p class="note"><b>Hold L1</b> while the game starts for a run without mods. <a href="#deck">More below.</a></p>
+  <p class="note"><b>Hold L1</b> during the loading screen for a run without mods. <a href="#deck">More below.</a></p>
 </div>
 </div>
 
@@ -127,7 +126,7 @@ and the title kept in the middle, fades and cutscene bars across the whole width
 <p><b>High refresh rate</b> &mdash; above 60 fps, up to your screen's refresh: each picture is drawn between the last
 two game ticks, so scrolling and movement are smooth on 120 / 144 / 240 Hz screens while the game keeps its own speed
 and its animations their own timing.</p>
-<p><b>Window</b> &mdash; windowed or borderless, window size, pixel-perfect / sharp / smooth scaling, VSync. Kept
+<p><b>Window</b> &mdash; borderless at your screen&rsquo;s shape and refresh rate out of the box, or a window; window size, pixel-perfect / sharp / smooth scaling, VSync. Kept
 between sessions.</p>
 <div class="clear"></div>
 <div class="pair">
@@ -282,8 +281,8 @@ Start here: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/maste
   <dd>Steam: the Special Edition (English and Japanese) and the 2012 English release. The Recettear crossover and the
     Navigator are tested on the English Special Edition.</dd>
   <dt><b>Something broke.</b></dt>
-  <dd>Windows: switch the mod off in the launcher, or <i>Uninstall proxy</i>. Deck: <i>Play stock</i>, or hold L1 at
-    start. Then please <a href="#feedback">open an issue</a> with <code>oss_modloader.log</code> from the game folder.</dd>
+  <dd>Run the launcher&rsquo;s <i>Set up / repair</i>, or hold Shift (L1 on a pad) during the loading screen for a run
+    without mods. After two failed starts the game offers the fixes itself. Then please <a href="#feedback">open an issue</a> with <code>oss_modloader.log</code> from the game folder.</dd>
   <dt><b>Known issues</b></dt>
   <dd><ul class="tight">
     <li>Recettear crossover: customers and Recette's cast walk and talk but don't fight alongside you; the haggling

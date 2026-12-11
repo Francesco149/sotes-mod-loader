@@ -38,10 +38,50 @@ pub const ALL_EXES: &[&str] = &["sotes_en.exe", "sotes.exe"];
 
 // ── libraries ──────────────────────────────────────────────────────────────────────────────────────────────
 
+/// A command without a console window of its own (Windows: the launcher is a GUI program).
+fn quiet(cmd: &str) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut c = std::process::Command::new(cmd);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    c
+}
+
+/// A string value of the Windows registry (`reg query`).
+fn reg_query(key: &str, value: &str) -> Option<String> {
+    let out = quiet("reg").args(["query", key, "/v", value]).output().ok()?;
+    parse_reg_query(&String::from_utf8_lossy(&out.stdout), value)
+}
+fn parse_reg_query(text: &str, value: &str) -> Option<String> {
+    text.lines().find_map(|l| {
+        let l = l.trim();
+        let (name, rest) = l.split_once("    ")?;
+        let (_ty, data) = rest.trim().split_once("    ")?;
+        name.eq_ignore_ascii_case(value).then(|| data.trim().to_owned()).filter(|d| !d.is_empty())
+    })
+}
+
+/// `canonicalize` without Windows' `\\?\` prefix (it would show in the UI and confuse a game started from it).
+fn canon(p: &Path) -> std::io::Result<PathBuf> {
+    let r = std::fs::canonicalize(p)?;
+    let s = r.to_string_lossy();
+    Ok(match s.strip_prefix(r"\\?\") {
+        Some(t) if t.as_bytes().get(1) == Some(&b':') => PathBuf::from(t),
+        _ => r,
+    })
+}
+
 /// Steam client roots on this machine (existing dirs, symlinks resolved, de-duplicated).
 pub fn steam_roots() -> Vec<PathBuf> {
     let mut cands: Vec<PathBuf> = Vec::new();
     if cfg!(windows) {
+        // where Steam says it is (any drive), then the usual folders
+        for (key, val) in [(r"HKCU\Software\Valve\Steam", "SteamPath"), (r"HKLM\SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath")] {
+            cands.extend(reg_query(key, val).map(|v| PathBuf::from(v.replace('/', "\\"))));
+        }
         cands.extend(
             ["ProgramFiles(x86)", "ProgramFiles"].iter().filter_map(|e| std::env::var_os(e)).map(|pf| PathBuf::from(pf).join("Steam")),
         );
@@ -53,7 +93,7 @@ pub fn steam_roots() -> Vec<PathBuf> {
     }
     let mut out: Vec<PathBuf> = Vec::new();
     for c in cands {
-        if let Ok(r) = std::fs::canonicalize(&c) {
+        if let Ok(r) = canon(&c) {
             if r.is_dir() && !out.contains(&r) {
                 out.push(r);
             }
@@ -73,7 +113,7 @@ pub fn libraries() -> Vec<PathBuf> {
     }
     let mut out: Vec<PathBuf> = Vec::new();
     for l in libs {
-        let r = std::fs::canonicalize(&l).unwrap_or(l);
+        let r = canon(&l).unwrap_or(l);
         if r.join("steamapps").is_dir() && !out.contains(&r) {
             out.push(r);
         }
@@ -342,8 +382,13 @@ pub fn set_overrides(user_reg: &Path, exes: &[&str], dll: &str, on: bool) -> Res
 }
 
 /// A process whose argument ends in one of the game's exes (Proton's `…/sotes_en.exe`, Wine's `S:\…\sotes.exe`).
-/// Linux only (`/proc`); elsewhere `false`.
+/// Windows: the process list by exe name.
 pub fn game_running() -> bool {
+    if cfg!(windows) {
+        let Ok(out) = quiet("tasklist").args(["/FO", "CSV", "/NH"]).output() else { return false };
+        let list = String::from_utf8_lossy(&out.stdout).to_ascii_lowercase();
+        return ALL_EXES.iter().any(|e| list.contains(&format!("\"{e}\"")));
+    }
     let Ok(rd) = std::fs::read_dir("/proc") else { return false };
     let me = std::process::id().to_string();
     for e in rd.flatten() {
@@ -697,6 +742,13 @@ mod tests {
     use super::*;
 
     const REG: &str = "WINE REGISTRY Version 2\n;; All keys relative to \\\\User\n\n#arch=win64\n\n[Software\\\\Wine\\\\AppDefaults\\\\rayne1.exe\\\\DllOverrides] 1700000000\n#time=1da\n\"d3d8\"=\"native\"\n\n[Software\\\\Wine\\\\Fonts] 1700000000\n\"LogPixels\"=dword:00000060\n";
+
+    #[test]
+    fn steam_path_from_reg_query() {
+        let t = "\r\nHKEY_CURRENT_USER\\Software\\Valve\\Steam\r\n    SteamPath    REG_SZ    d:/games/steam\r\n\r\n";
+        assert_eq!(parse_reg_query(t, "SteamPath").as_deref(), Some("d:/games/steam"));
+        assert_eq!(parse_reg_query("ERROR: The system was unable to find", "SteamPath"), None);
+    }
 
     #[test]
     fn override_two_exes_add_remove_roundtrip() {

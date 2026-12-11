@@ -49,6 +49,14 @@ extern "C" {
 #include <ctype.h>
 
 #include "imgui.h"
+thread_local ImGuiContext *OssImGuiTLS = NULL;   // oss_imconfig.h: one current context per thread
+extern "C" void oss_im_assert(const char *expr, const char *file, int line) {
+    static struct { const char *file; int line; } seen[32]; static int nseen;
+    for (int i = 0; i < nseen; i++) if (seen[i].line == line && seen[i].file == file) return;
+    if (nseen < 32) { seen[nseen].file = file; seen[nseen].line = line; nseen++; }
+    const char *b = strrchr(file, '/');
+    ml_log("[ui] ImGui assertion (ignored): %s  (%s:%d)", expr, b ? b + 1 : file, line);
+}
 #include "backends/imgui_impl_win32.h"
 #include "backends/imgui_impl_dx11.h"
 
@@ -492,6 +500,7 @@ static void apply_theme(void) {
     c[ImGuiCol_CheckMark]     = ImVec4(0.35f,0.75f,0.90f,1);
     c[ImGuiCol_SliderGrab]    = ImVec4(0.30f,0.65f,0.82f,1);
     c[ImGuiCol_FrameBg]       = ImVec4(0.12f,0.14f,0.17f,1);
+    ImGui::GetStyle().ScaleAllSizes(ddp_ui_scale());
 }
 
 // Replay one surface's recorded cmds into ImGui, routing interactions back to the atomic slots.
@@ -639,7 +648,7 @@ static void persist(const char *key, bool on) { config_mod_set(key, on ? "1" : "
 
 static bool draw_from_snapshot(const Snapshot &snap) {
     const ImGuiViewport *vp = ImGui::GetMainViewport();
-    const float MARGIN = 16.0f, HOST_W = 460.0f, HOST_H = 620.0f;
+    const float U = ddp_ui_scale(), MARGIN = 16.0f * U, HOST_W = 460.0f * U, HOST_H = 620.0f * U;
     int dock = g_in_overlay ? ddp_dock_width() : 0;
     ImGuiWindowFlags hf = 0;
     if (dock > 0) {   // docked: the host window IS the sidebar right of the game
@@ -676,7 +685,7 @@ static bool draw_from_snapshot(const Snapshot &snap) {
 
     // Mods' floating windows: TILE them so they don't stack on boot — a column down the left, wrapping
     // to the next column when it runs past the bottom.  FirstUseEver, so the user can rearrange freely.
-    const float WIN_W = 360.0f, WIN_H = 300.0f, top = vp->WorkPos.y + MARGIN;
+    const float WIN_W = 360.0f * U, WIN_H = 300.0f * U, top = vp->WorkPos.y + MARGIN;
     const float bottom = vp->WorkPos.y + vp->WorkSize.y - MARGIN;
     float tx = vp->WorkPos.x + MARGIN, ty = top;
     for (size_t i = 0; i < snap.surfaces.size(); i++) {
@@ -709,18 +718,20 @@ static bool g_ov_visible = false;      // F10 show/hide (toggled from ui_overlay
                                        // ui_show=1 in oss_loader.cfg starts it shown (dev).
 static bool g_ov_have    = false;      // a snapshot has been fetched at least once
 
+static bool companion_stop(void);       // below: the companion and the overlay read the same snapshot — one at a time
 static bool overlay_init(void *dev_, void *ctx_, void *hwnd_) {
     ID3D11Device *dev = (ID3D11Device *)dev_;
     ID3D11DeviceContext *ctx = (ID3D11DeviceContext *)ctx_;
     HWND hwnd = (HWND)hwnd_;
     if (!dev || !ctx || !hwnd) return false;
-    IMGUI_CHECKVERSION(); ImGui::CreateContext();
+    if (!companion_stop()) { ml_log("[ui] the companion window didn't close — no in-game overlay this run"); return false; }
+    IMGUI_CHECKVERSION(); ImGui::SetCurrentContext(ImGui::CreateContext());
     // MOUSE-ONLY on purpose: no keyboard nav, so gameplay keys belong entirely to the game (you can
     // move the character with the overlay up).  The game ignores the mouse, so the mouse is ours.
     ImGuiIO &io = ImGui::GetIO(); io.IniFilename = NULL;
     io.MouseDrawCursor = true;   // borderless-fullscreen: draw ImGui's own cursor (don't trust the OS one)
     { const char *f = "C:\\Windows\\Fonts\\segoeui.ttf";
-      if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(f, 18.0f, NULL, ui_glyph_ranges()); else io.Fonts->AddFontDefault(); }
+      if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(f, 18.0f * ddp_ui_scale(), NULL, ui_glyph_ranges()); else io.Fonts->AddFontDefault(); }
     apply_theme();
     g_dock_pref = ddp_dock_width() > 0;
     g_ov_visible = config_get_int("ui_show", 0) != 0;
@@ -818,19 +829,16 @@ static DWORD WINAPI ui_thread(void *unused) {
         destroy_device(); if (g_hwnd) DestroyWindow(g_hwnd); UnregisterClassW(wc.lpszClassName, wc.hInstance);
         return 1;
     }
-    IMGUI_CHECKVERSION(); ImGui::CreateContext();
+    IMGUI_CHECKVERSION(); ImGui::SetCurrentContext(ImGui::CreateContext());
     ImGuiIO &io = ImGui::GetIO(); io.IniFilename = NULL; io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
     { const char *f = "C:\\Windows\\Fonts\\segoeui.ttf";
-      if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(f, 18.0f, NULL, ui_glyph_ranges()); else io.Fonts->AddFontDefault(); }
+      if (GetFileAttributesA(f) != INVALID_FILE_ATTRIBUTES) io.Fonts->AddFontFromFileTTF(f, 18.0f * ddp_ui_scale(), NULL, ui_glyph_ranges()); else io.Fonts->AddFontDefault(); }
     apply_theme();
     ImGui_ImplWin32_Init(g_hwnd);
     ImGui_ImplDX11_Init(g_dev, g_devctx);
-    // In borderless takeover the game window IS the display, so the companion (a separate window that
-    // would only duplicate it) starts HIDDEN — F8 shows it as a fallback UI until the in-game overlay lands.
-    int hide = config_get_int("ddraw_takeover", 0);
-    ShowWindow(g_hwnd, hide ? SW_HIDE : SW_SHOWNORMAL); UpdateWindow(g_hwnd);
-    g_visible = !hide;
-    ml_log("[ui] companion window %s (hwnd %p)", hide ? "hidden — takeover owns the screen; F10 to show" : "up", (void *)g_hwnd);
+    ShowWindow(g_hwnd, SW_SHOWNORMAL); UpdateWindow(g_hwnd);
+    g_visible = true;
+    ml_log("[ui] companion window up (hwnd %p)", (void *)g_hwnd);
 
     bool running = true, busy = false;
     int prev_key = 0;
@@ -873,16 +881,31 @@ extern "C" void ui_start(int key_toggle, int build_hz) {
     if (key_toggle) g_key_toggle = key_toggle;
     if (build_hz > 0) g_build_interval = (DWORD)(1000 / build_hz);
     g_dirty = CreateEvent(NULL, FALSE, FALSE, NULL);   // auto-reset: a changed publish wakes the UI
-    // In borderless takeover the in-game overlay (engine thread, ui_overlay_present) IS the UI — one
-    // ImGui context drawn on top of the game frame.  The companion window would be a SECOND ImGui
-    // context on a SECOND thread (racing ImGui's global current-context), so we DON'T start it here;
-    // ui_build still runs from the safepoint to produce the snapshot the overlay replays.
-    if (config_get_int("ddraw", 1) && config_get_int("ddraw_takeover", 0)) {
-        ml_log("[ui] in-game overlay mode (takeover) — companion window disabled; mod.ui draws in the game window");
-        return;
-    }
-    HANDLE t = CreateThread(NULL, 0, ui_thread, NULL, 0, NULL);
-    if (t) CloseHandle(t); else ml_log("[ui] CreateThread failed (%lu)", GetLastError());
+    // Which host shows it is decided by what the presenter DOES, not by a setting (a mod can turn the takeover on at its
+    // init): the takeover draws the in-game overlay (ui_overlay_present); else ui_companion_tick opens the companion.
+}
+
+// ENGINE THREAD, after each frame's present: the companion window only when the game still presents its own window a
+// second into the run (takeover off / it failed).
+static HANDLE g_ui_thread;
+extern "C" void ui_companion_tick(int takeover) {
+    static int frames, done;
+    if (done || !g_started) return;
+    if (takeover) { done = 1; ml_log("[ui] in-game overlay mode (takeover) — F10 shows the mod panels"); return; }
+    if (++frames < 60) return;
+    done = 1;
+    g_ui_thread = CreateThread(NULL, 0, ui_thread, NULL, 0, NULL);
+    if (!g_ui_thread) ml_log("[ui] CreateThread failed (%lu)", GetLastError());
+}
+// ENGINE THREAD: the takeover started after the companion opened (a mod / the Options page): close it first.
+static bool companion_stop(void) {
+    if (!g_ui_thread) return true;
+    g_want_quit = true;
+    SetEvent(g_dirty);
+    if (g_hwnd) PostMessageW(g_hwnd, WM_NULL, 0, 0);
+    bool ok = WaitForSingleObject(g_ui_thread, 3000) == WAIT_OBJECT_0;
+    if (ok) { CloseHandle(g_ui_thread); g_ui_thread = NULL; g_visible = false; g_hwnd = NULL; ml_log("[ui] companion window closed: the game window shows the panels now"); }
+    return ok;
 }
 
 // Present hook -> wake the UI thread so the game mirror renders at the game's present rate (not the

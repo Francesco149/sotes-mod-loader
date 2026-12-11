@@ -71,6 +71,11 @@ static void refresh_bb(void) {
 
 int gfx_wide_capable(void) { return g_cap; }
 int gfx_view_w(void) { return (g_cap && g_presenting) ? g_vw : 640; }
+int gfx_view_w_planned(void) {
+    if (g_presenting) return gfx_view_w();
+    int ed = sym_guess_edition();
+    return (ed == SYM_ENSE_EN || ed == SYM_ENSE_JP) && config_get_bool("wide", 1) ? g_vw : 640;
+}
 int gfx_hud(void) { return g_hud; }
 void gfx_set_hud(int p) { g_hud = p < 0 ? 0 : p > 100 ? 100 : p; }
 void gfx_set_presenting(int on) { g_presenting = on; }
@@ -958,19 +963,18 @@ static void gfx_late(void) {
     ml_log("[gfx] render hooks armed (frame %08x, parallax %08x)", (unsigned)g_frame_va, (unsigned)g_par_va);
 }
 
+void gfx_boot_config(void) {              // oss_mods.cfg display.* (the display mod) > oss_loader.cfg > auto
+    const char *a = config_get_str("aspect", NULL), *m = config_mod_get("display.aspect");
+    if (m && *m) a = m;
+    if (!gfx_set_aspect(a && *a ? a : "auto")) gfx_set_aspect("auto");
+    const char *hm = config_mod_get("display.hud");
+    gfx_set_hud(hm && *hm && atoi(hm) >= 0 ? atoi(hm) : config_get_int("hud", 100));
+    const char *f = config_mod_get("display.fps");
+    if (!f || !*f) f = config_get_str("fps", "auto");
+    g_fps = !strcmp(f, "auto") ? -1 : (atoi(f) > 60 ? atoi(f) : 0);
+}
 void gfx_early_init(void) {
     g_ed = sym_guess_edition();
-    const char *a = config_get_str("aspect", NULL);
-    const char *m = config_mod_get("display.aspect");
-    if (m && *m) a = m;
-    gfx_set_aspect(a && *a ? a : "auto");
-    const char *hm = config_mod_get("display.hud");
-    gfx_set_hud(hm && *hm ? atoi(hm) : config_get_int("hud", 100));
-    {   // frame rate: oss_mods.cfg display.fps (the display mod) over oss_loader.cfg fps
-        const char *f = config_mod_get("display.fps");
-        if (!f || !*f) f = config_get_str("fps", "60");
-        g_fps = !strcmp(f, "auto") ? -1 : (atoi(f) > 60 ? atoi(f) : 0);
-    }
     if (g_ed != SYM_ENSE_EN && g_ed != SYM_ENSE_JP) { ml_log("[gfx] widescreen / high refresh: SE editions only (this is %s)", g_ed >= 0 ? SYM_EDITIONS[g_ed].tag : "?"); return; }
     g_want_wide = config_get_bool("wide", 1);
     if (g_want_wide) CreateThread(NULL, 0, gfx_waiter, NULL, 0, NULL);
@@ -1022,15 +1026,11 @@ static int l_info(lua_State *L) {
     lua_pushinteger(L, g_i_snapped); lua_setfield(L, -2, "snapped");
     lua_setfield(L, -2, "interp");
     ddp_lua_info(L);
-    {   // which display settings oss_loader.cfg sets (the display mod's unset rows defer to these)
-        static const char *map[][3] = { { "display", "ddraw_takeover", NULL }, { "filter", "ddraw_filter", "ddraw_integer" },
-            { "aspect", "aspect", NULL }, { "fps", "fps", NULL }, { "vsync", "vsync", NULL }, { "scale", "ddraw_window_scale", NULL },
-            { "hud", "hud", NULL } };
+    {   // the loader decided every display setting at the attach (saved rows > oss_loader.cfg > its defaults): the display
+        // mod applies nothing at start.  (Up to api 1.19 only the keys oss_loader.cfg had; display 0.1.1 reads the same.)
+        static const char *k[] = { "display", "filter", "aspect", "fps", "vsync", "scale", "hud" };
         lua_newtable(L);
-        for (unsigned i = 0; i < sizeof map / sizeof map[0]; i++) {
-            int set = config_get_str(map[i][1], NULL) != NULL || (map[i][2] && config_get_str(map[i][2], NULL) != NULL);
-            lua_pushboolean(L, set); lua_setfield(L, -2, map[i][0]);
-        }
+        for (unsigned i = 0; i < sizeof k / sizeof k[0]; i++) { lua_pushboolean(L, 1); lua_setfield(L, -2, k[i]); }
         lua_setfield(L, -2, "cfg_set");
     }
     return 1;

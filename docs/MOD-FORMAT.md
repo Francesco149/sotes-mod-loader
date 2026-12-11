@@ -395,15 +395,16 @@ version = "1"        # bump to make the step run again (new conversion, new file
 summary = "Finds your Steam copy of X, reads ..., writes ... to mod_data\\<mod>. Changes nothing else."
 ```
 
-What the loader does, before the game opens its first window (the game's main thread is held meanwhile, so nothing
-fights a fullscreen game and every mod is initialized before the first frame):
+What the loader does, in the game's own window right after the game creates it (the game's main thread is held meanwhile,
+so every mod is initialized before the first frame).  The screens (`core/bootui.h`, loader 0.2; message boxes before)
+answer mouse, touch, keyboard and any XInput pad:
 
-1. **Asks the user**, per mod, in a dialog that names the mod, its author, its folder and the mod's own `summary`,
+1. **Asks the user**, per mod, on a screen that names the mod, its author, its folder and the mod's own `summary`,
    with a **security warning**: mods are programs with the same access to the computer as the game, and the loader
-   cannot check what one does.  *No* (the default button) = the game starts **without that mod** and asks again next
+   cannot check what one does.  *Not now* (focused at first) = the game starts **without that mod** and asks again next
    time.  Nothing of the mod has run at that point.
-2. On *Yes* runs `setup.lua` (loader thread; the full `mod` table, but the game is not up: use `mod.fs`,
-   `mod.steam`, `mod.image`, `mod.config`, `mod.log`) behind a progress window: `mod.setup.progress(frac[, text])`.
+2. On *Run the setup* runs `setup.lua` (loader thread; the full `mod` table, but the game is not up: use `mod.fs`,
+   `mod.steam`, `mod.image`, `mod.config`, `mod.log`) behind a progress screen: `mod.setup.progress(frac[, text])`.
    Write results to **`mod.data_dir`** (`<game>\mod_data\<mod>\`, outside the mod's folder so updates keep it).
 3. Success (no error, not `return false`) is recorded in `mod_data\<mod>\setup.state`; the mod's `init.lua` then loads
    as usual.  An error shows the message, skips the mod this session and offers the step again next start.
@@ -592,11 +593,12 @@ mod.gfx.info() -> {
                                    --   the table loop / left to retail, their pixels, ms spent, verify mismatches
   client_w, client_h, present_fps, monitor = {w, h, hz},
   interp = {alpha, tick_ms, refresh_ms, ticks, frames, lerped, snapped},
-  cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) the keys oss_loader.cfg sets: a mod's
-                                   -- unset settings should defer to them (the Steam Deck launcher writes them there)
+  cfg_set = {display, filter, aspect, fps, vsync, scale, hud = bool},   -- (1.17) settings the loader already decided at
+                                   -- boot: a mod leaves them alone at start.  1.20: all of them (display.* rows of
+                                   -- oss_mods.cfg > oss_loader.cfg > borderless, the screen's aspect and refresh rate)
   stats = {remapped, stretched, world, copy_out, side_saves, side_restores} }
 mod.gfx.apply{display=, scale=, filter=, vsync=, aspect=, hud=, fps=} -> ok, msg   -- missing keys unchanged
-mod.gfx.monitor() -> {w, h, hz}
+mod.gfx.monitor() -> {w, h, hz, max_scale}   -- (1.20) max_scale = the largest window (x 480 lines) that fits it
 mod.gfx.dump(path[, width=854[, step=1]]) / mod.gfx.dump() -> frames (step N: every Nth, previews)   every presented frame (as the player sees it, title bars and
                     badge included) appended to `path` as raw bgr24 width x 480 (a narrower view centred on black); stop
                     returns the count.  Videos: with mod.gfx.vclock(true) = one frame per game tick, however slow the disk.

@@ -52,6 +52,11 @@ uint32_t ddp_present_interval_us(void);
 // actually presenting into the window, so the executor knows to SKIP the game's own present.
 void ddp_set_takeover(int mode);
 int  ddp_takeover_active(void);
+void ddp_boot_config(void);       // the display settings at boot (DllMain, after config_load; again after a settings reset)
+void ddp_boot_dpi(void);          // DllMain, right after: DPI-aware when the loader presents
+float ddp_ui_scale(void);         // the desktop's scale (1 = 100 %) for the mod panels
+int  ddp_boot_mode(void);         // what it decided: 0 off / 1 borderless / 2 windowed
+int  ddp_boot_shape(void *hwnd);  // the game's main thread: the window takes its takeover shape now (the boot screens)
 
 // Windowed takeover (mode 2): the game window was resized — resize our swapchain to the new client and
 // re-present.  Call from the game window's WndProc (WM_SIZE), on the engine thread.  No-op otherwise.

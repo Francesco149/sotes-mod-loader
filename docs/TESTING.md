@@ -132,6 +132,21 @@ Confirmed on the real EN-SE (2026-07-19): overlay up on the engine-thread ImGui 
 gameplay reached via autoload, F10 toggles, button clicks logged, keyboard still moved the character —
 no crash.
 
+## A player's start — `tests/boot.sh` (run it before a release)
+
+Every other run writes a test `oss_loader.cfg` (`ui=0`, takeover off, 60 fps), so none of them sees what a new player gets:
+that is how 0.1.x shipped a crash on every fresh Windows install with the Display mod (companion window + overlay in one
+ImGui context).  `tools/sml up R --player` = no `oss_loader.cfg`; `--screen WxH`, `--bootstate N` (pretend the last N
+starts never finished).  `tests/boot.sh [OUTDIR]` starts its own runs: fresh, no mods, companion → takeover, the setup
+screens (decline / accept / fail), the recovery screen, safe boot; LOOK at the pictures.  With a pad:
+`../recettear-mod-loader/tools/pad/xpad.py serve FIFO` before `up` ("[boot] pad" lines; a button already held when wine
+opens the pad is not seen until its next event).
+
+**Launcher setup on a broken install:** a COPY of an install with the old voice patch (`cp -a`, never links: the setup
+overwrites in place), then `sotes-launcher.exe --setup --game DIR` (wine or Windows).  2026-12-11: healed on wine and
+Windows 10 (galaxybook, 1080p at 125 %): saves identical, boot in 1.2 s to the first frame, 60 fps with 11 actors
+(272 uncapped).  Under wine without a window manager the title bar isn't repainted after boot; Windows is right.
+
 ## Windows (real Steam exes) — `tools/win/`
 
 The packed SteamStub exes on the real install (`steamapps\common\sotes`, app 1381770), on the desktop via the

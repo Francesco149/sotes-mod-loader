@@ -33,7 +33,7 @@ LJ_HOSTCC ?= $(LUAJIT_HOST_CC)
 
 # ── host sources ─────────────────────────────────────────────────────────────
 CSRC   := loader.c lua_host.c mem.c game_bindings.c sotes_bindings.c sotes_layout.c executor.c profile.c config.c hooks.c native_bridge.c prof.c voice.c crashlog.c \
-          syms.c gen/sotes_syms.c gen/sotes_charcodes.c gen/sotes_banksites.c gen/sotes_itemsites.c devserver.c dinput_inject.c resov.c setup.c music.c gfx.c bgmfix.c gdifast.c fastconv.c
+          syms.c gen/sotes_syms.c gen/sotes_charcodes.c gen/sotes_banksites.c gen/sotes_itemsites.c devserver.c dinput_inject.c resov.c setup.c music.c gfx.c bgmfix.c gdifast.c fastconv.c bootui.c bootguard.c verfwd.c
 # MinHook (vendored, BSD-2): the trampoline backend for the safepoint hook (P2) + the
 # general chained hook registry (P3).
 MINHOOK := minhook/src/hook.c minhook/src/buffer.c minhook/src/trampoline.c \
@@ -53,7 +53,7 @@ CFLAGS   := -O2 -Wall -Wextra -I$(LJ_INC) -Iminhook/include
 # stack (its hooks are entered from the game's 4-byte-aligned frames).
 $(OBJ)/gdifast.o: CFLAGS += -msse2 -mfpmath=sse -mstackrealign
 CXXFLAGS := -std=c++17 -O2 -Wall -Wextra -I. -I$(LJ_INC) -I$(IMGUI) -I$(IMGUI)/backends \
-            -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601
+            -DUNICODE -D_UNICODE -D_WIN32_WINNT=0x0601 -DIMGUI_USER_CONFIG='"oss_imconfig.h"' 
 # Link with g++ so libstdc++ (the ImGui TUs) resolves; -static* so the game's DLL search path
 # (no libgcc_s / libstdc++-6) can still LoadLibrary us.  DX/DWM/GDI/IMM libs back the UI.
 LDFLAGS  := -shared -static -static-libgcc -static-libstdc++ -s

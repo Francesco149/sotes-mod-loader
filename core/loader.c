@@ -34,6 +34,9 @@
 #include "syms.h"
 #include "devserver.h"
 #include "setup.h"
+#include "bootui.h"
+#include "bootguard.h"
+#include "ddraw_present.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -175,62 +178,72 @@ static int load_lua_dir(const char *dirname) {
 
 // ── safe boot: hold L1 (any XInput pad: the Deck's controls under Proton) or Shift while the game starts = a one-time
 // run with no mods (the loader's built-ins stay: under Proton the music / focus fix is what makes the game usable).
-// The rescue when a mod breaks the game; the launcher's Play stock is the one for the loader itself.  Under Proton
-// Steam Input reports the held button only after ~1.1 s (Deck, measured): poll safeboot_ms (2500) — on the loader thread, after the early patches, so the game's boot isn't held.
+// The rescue when a mod breaks the game; the launcher's Play stock is the one for the loader itself.  Checked twice:
+// once on the loader thread before native mods load, and right before the mods' init at the first frame — anywhere in
+// the loading screen counts.  Under Proton Steam Input reports the held button only after ~1.1 s (Deck, measured): the
+// second check waits until safeboot_ms (1500) after the attach, which the game's own loading has mostly used up.
 typedef struct { WORD buttons; BYTE lt, rt; SHORT lx, ly, rx, ry; } sb_xpad_t;
 typedef struct { DWORD packet; sb_xpad_t pad; } sb_xstate_t;
 typedef DWORD (WINAPI *PFN_SbXGetState)(DWORD, sb_xstate_t *);
 static int g_safe;
-static int safe_boot_held(void) {
-    if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { ml_log("[loader] safe boot: Shift held"); return 1; }
+static DWORD g_t0;
+static PFN_SbXGetState sb_xinput(void) {
+    static PFN_SbXGetState get; static int tried;
     static const char *dlls[] = { "xinput1_4.dll", "xinput1_3.dll", "xinput9_1_0.dll" };
-    PFN_SbXGetState get = NULL;
-    const char *dll = "";
-    for (unsigned d = 0; d < sizeof dlls / sizeof *dlls && !get; d++) {
+    for (unsigned d = 0; !tried && d < sizeof dlls / sizeof *dlls && !get; d++) {
         HMODULE x = LoadLibraryA(dlls[d]);
-        if (x && (get = (PFN_SbXGetState)(void *)GetProcAddress(x, "XInputGetState"))) dll = dlls[d];
+        if (x) get = (PFN_SbXGetState)(void *)GetProcAddress(x, "XInputGetState");
     }
-    if (!get) return 0;
-    // Wine finds controllers on a background thread and a pad's state arrives with its next report: poll <= 600 ms,
-    // 300 ms of it after the first pad answers; native XInput answers at once (one pass).
+    tried = 1;
+    return get;
+}
+static int safe_boot_held(DWORD until_ms) {                        // poll until `until_ms` after the attach (at least once)
+    PFN_SbXGetState get = sb_xinput();
     HMODULE nt = GetModuleHandleA("ntdll.dll");
     int wine = nt && GetProcAddress(nt, "wine_get_version") != NULL;
-    DWORD t0 = GetTickCount(), rc[4] = { 0 }, seen = 0, lim = (DWORD)config_get_int("safeboot_ms", 2500);   // Deck: L1 seen at ~1.1 s
     for (;;) {
-        int any = 0;
-        for (DWORD i = 0; i < 4; i++) {
+        MSG m;                                                     // wine learns of key presses when the window's thread looks at its queue
+        if (wine) PeekMessageA(&m, NULL, WM_KEYFIRST, WM_KEYLAST, PM_NOREMOVE);
+        if (GetAsyncKeyState(VK_SHIFT) & 0x8000) { ml_log("[loader] safe boot: Shift held"); return 1; }
+        for (DWORD i = 0; get && i < 4; i++) {
             sb_xstate_t st;
-            rc[i] = get(i, &st);
-            if (rc[i] == 0) {
-                any = 1;
-                if (st.pad.buttons & 0x0100) {   // XINPUT_GAMEPAD_LEFT_SHOULDER
-                    ml_log("[loader] safe boot: L1 held on pad %lu (%s, %lu ms)", (unsigned long)i, dll, (unsigned long)(GetTickCount() - t0));
-                    return 1;
-                }
+            if (get(i, &st) == 0 && (st.pad.buttons & 0x0100)) {    // XINPUT_GAMEPAD_LEFT_SHOULDER
+                ml_log("[loader] safe boot: L1 held on pad %lu (+%lu ms)", (unsigned long)i, (unsigned long)(GetTickCount() - g_t0));
+                return 1;
             }
         }
-        if (any && !seen) seen = GetTickCount();
-        if (!wine || GetTickCount() - t0 > lim) break;   // the full window: Steam Input reports late, not when the pad appears
-        (void)seen;
+        if (!get || !wine || GetTickCount() - g_t0 >= until_ms) return 0;
         Sleep(20);
     }
-    ml_log("[loader] safe boot: no L1 (%s; pads %lu %lu %lu %lu; %lu ms)", dll, (unsigned long)rc[0], (unsigned long)rc[1],
-           (unsigned long)rc[2], (unsigned long)rc[3], (unsigned long)(GetTickCount() - t0));
-    return 0;
+}
+// The first frame, main thread: the mods' init is next (executor.c run_deferred).  1 = not this run.
+int loader_safe_boot_late(void) {
+    if (g_safe) return 1;
+    if (config_get_bool("safeboot", 1) && safe_boot_held((DWORD)config_get_int("safeboot_ms", 1500))) g_safe = 1;
+    if (g_safe) ml_log("[loader] safe boot — no mods this run (the loader's built-ins stay: music fix, display)");
+    return g_safe;
 }
 
 // Scan mods\ once: native *.dll files + directories that hold an init.lua.  Runs on
 // a worker thread (never DllMain — LoadLibrary there risks loader-lock deadlock),
 // spawned from attach so it starts once the loader lock frees: late enough to be
 // safe, early enough for hooks.
+// Threads of a start (DllMain has read the config, hooked the launcher dialog and the window creation):
+//   main       the game; held by the boot screens right after it creates its window (core/bootui.h)
+//   bootstrap  waits for that window, verifies the symbols, arms the frame hook
+//   loader     this one: early patches, safe boot / recovery question, mods scan + their first-time setups
+static HANDLE g_boot_done;
+static int    g_boot_ok;
+static DWORD WINAPI bootstrap_thread(void *unused) {
+    (void)unused;
+    g_boot_ok = exec_bootstrap();
+    SetEvent(g_boot_done);
+    return 0;
+}
+
 static DWORD WINAPI loader_thread(void *unused) {
     (void)unused;
-
-    config_load(g_gamedir);   // oss_loader.cfg (skip_launcher etc.), before the executor arms
     mem_init();               // host base / PE ImageBase / ASLR delta — the early phase needs mem_reloc
-    profile_select(g_is_sotes);   // (pure; early: the launcher hook below reads it)
-    exec_early_launcher();        // skip_launcher: the game's launcher dialog answered before it is shown
-
 
     // Early-boot phase: BEFORE the game's own boot code runs, some patches must land (the built-in
     // Japanese voice restore seeds the bank + fixes the monster-SFX registrar before the sound-def
@@ -247,7 +260,20 @@ static DWORD WINAPI loader_thread(void *unused) {
     // the built-in voice restore.  This also loads the native mods and defers each OssModInit to the
     // safepoint (the Lua-directory scan stays below, after the Lua host is up).
     // Safe boot (after the early patches: the voice fix races the game's registrar by ~40 ms): no mods this run.
-    g_safe = config_get_bool("safeboot", 1) && safe_boot_held();
+    g_boot_done = CreateEventA(NULL, TRUE, FALSE, NULL);
+    {
+        HANDLE t = CreateThread(NULL, 0, bootstrap_thread, NULL, 0, NULL);
+        if (t) CloseHandle(t); else { g_boot_ok = 0; SetEvent(g_boot_done); }
+    }
+    g_safe = config_get_bool("safeboot", 1) && safe_boot_held(0);
+    if (!g_safe && bootguard_tripped()) {                          // the last starts never got to the title
+        ml_log("[boot] asking how to start");
+        int r = bootui_recover(bootguard_fails(), bootguard_last_stage());
+        ml_log("[boot] the player chose: %s", r == BOOT_NOMODS ? "without mods" : r == BOOT_RESET ? "reset the loader's settings" : "try again");
+        if (r == BOOT_NOMODS) g_safe = 1;
+        else if (r == BOOT_RESET) { config_reset_display(); gfx_boot_config(); ddp_boot_config(); bootui_reshape(); }
+    }
+    bootui_status("Checking mods\xe2\x80\xa6");
     if (g_safe) ml_log("[loader] safe boot — no mods this run (the loader's built-ins stay: music fix, display)");
     int nn = g_safe ? (oss_early_waiter_start(), 0) : scan_native_mods_early();
 
@@ -256,8 +282,6 @@ static DWORD WINAPI loader_thread(void *unused) {
     // Register the profile's native game bindings BEFORE the Lua game table finalizes,
     // so mod.game.<id> resolves them (game-agnostic core; SotES knowledge stays in its TU).
     if (g_is_sotes) { sotes_bindings_register(); ml_log("[loader] SotES profile — game bindings registered"); }
-    profile_select(g_is_sotes);   // pick the game profile (safepoint VA etc.) for the executor
-
     // Keep the game ticking while its window is unfocused (the game idles its input poll when it
     // loses foreground).  DEFAULT-ON built-in: the companion UI window steals foreground when you
     // click it, which would otherwise freeze the game loop + the UI snapshot.  keepactive=0 opts out.
@@ -291,19 +315,18 @@ static DWORD WINAPI loader_thread(void *unused) {
         FindClose(h);
     }
 
-    setup_gate_open();   // every first-time setup is settled: the game's main thread may open its first window
+    bootui_ready();      // every first-time setup is settled: the first frame may run the mods' init
 
     // Arm the main-thread executor: Lua mods init on the ENGINE thread at the first
     // safepoint.  If there's no game window / no profile, fall back to running them here
     // on the loader thread (degraded, but non-game hosts + the test stub still work).
-    if (exec_bootstrap()) {
+    WaitForSingleObject(g_boot_done, INFINITE);
+    if (g_boot_ok) {
         ml_log("[loader] executor armed — %d Lua mod(s) will init on the main thread", nl);
-        // Stand up the ImGui UI host (loader-owned companion window) on its own thread.  It's fed
-        // by a lock-free snapshot the executor builds each frame (ui_build), so it never stalls the
-        // game.  Opt-out with ui=0; ui_key is the VK toggle (0 = F10); ui_hz the refresh (0 = 30).
+        // The ImGui UI (mod panels): in the game window when the loader presents it, else a companion window — ui.cpp
+        // decides from what the presenter does.  Opt-out with ui=0; ui_key is the VK toggle (0 = F10); ui_hz the refresh.
         if (config_get_bool("ui", 1)) {
             ui_start(config_get_int("ui_key", 0), config_get_int("ui_hz", 0));
-            ml_log("[loader] UI host starting — companion window (lock-free snapshot pipeline)");
         } else ml_log("[loader] UI disabled (ui=0)");
     } else {
         ml_log("[loader] executor not armed — running %d Lua mod(s) on the loader thread (fallback)", nl);
@@ -318,6 +341,7 @@ static DWORD WINAPI loader_thread(void *unused) {
 BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(h);
+        g_t0 = GetTickCount();
         InitializeCriticalSection(&g_log_cs); g_log_cs_init = 1;   // before the first ml_log
         // our own path (we sit beside the exe as version.dll) -> the game dir.
         GetModuleFileNameA(h, g_gamedir, MAX_PATH); g_gamedir[MAX_PATH - 1] = 0;
@@ -344,7 +368,16 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
         int have_mods = (ma != INVALID_FILE_ATTRIBUTES) && (ma & FILE_ATTRIBUTE_DIRECTORY);
         int have_cfg  = GetFileAttributesA(cfgpath) != INVALID_FILE_ATTRIBUTES;
         if (have_mods || g_is_sotes || have_cfg) {
-            if (have_mods) setup_gate_arm_if_needed(GetCurrentThreadId());   // a pending mod setup holds the game's first window
+            config_load(g_gamedir);               // oss_loader.cfg + oss_mods.cfg
+            profile_select(g_is_sotes);
+            if (g_is_sotes) {
+                gfx_boot_config();                // the display settings, once, for the boot screens and the presenter
+                ddp_boot_config();
+                ddp_boot_dpi();
+                bootguard_init();
+                exec_early_launcher();            // skip_launcher: the game's launcher dialog answered before it is shown
+            }
+            bootui_attach(GetCurrentThreadId(), (have_mods && setup_any_pending()) || (g_is_sotes && bootguard_tripped()));
             CreateThread(NULL, 0, loader_thread, NULL, 0, NULL);
         } else {
             ml_log("[loader] not a known game, no mods\\, no cfg — nothing to do");

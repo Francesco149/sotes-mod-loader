@@ -19,4 +19,7 @@ const char *config_mod_get(const char *nskey);                  // stored value,
 void        config_mod_set(const char *nskey, const char *val); // set/replace in memory + mark dirty (no write)
 int         config_mod_flush(int force);                        // debounced write: dirty && (force || idle) -> rewrite
 
+// The recovery screen's "reset" (core/bootguard.h): oss_loader.cfg → oss_loader.cfg.bak, the display.* / loader.* rows
+// of oss_mods.cfg dropped (the mods' own settings stay); in memory too.
+void config_reset_display(void);
 #endif

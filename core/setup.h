@@ -7,8 +7,8 @@
 // load.  The result is recorded in <game>\mod_data\<mod>\setup.state, so the step runs once per
 // `[setup] version`.
 //
-// While any of that is pending the game's main thread is HELD at its first window (launcher dialog / main
-// window): the dialogs never fight a fullscreen game and every mod is initialized before the first frame.
+// The screens are drawn in the game's own window (core/bootui.h); while a setup is pending the game's main thread is
+// held right after it creates that window, so every mod is initialized before the first frame.
 #ifndef OSS_SETUP_H
 #define OSS_SETUP_H
 
@@ -18,12 +18,9 @@ extern "C" {
 
 struct lua_State;
 
-// DllMain (process attach, loader lock held: file reads + hooks only).  If some mods\<name>\setup.lua has
-// not completed for its current [setup] version, hook the window-creation entry points so the main thread
-// (`main_tid`) waits in its first call until setup_gate_open().  No pending setup → nothing is hooked.
-void setup_gate_arm_if_needed(unsigned long main_tid);
-// Loader thread, after the mods scan: release the main thread (idempotent).
-void setup_gate_open(void);
+// DllMain (file reads only): some mods\<name>\setup.lua has not completed for its current [setup] version.
+int  setup_any_pending(void);
+int  setup_running(void);       // a setup.lua is executing (loader thread)
 
 // Loader thread, per Lua mod, before its init is deferred.  Returns 1 = load the mod (no setup step, or it
 // is done / just completed), 0 = skip the mod this session (declined, failed).

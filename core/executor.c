@@ -13,6 +13,9 @@
 #include "loader_internal.h"
 #include "syms.h"
 #include "dinput_inject.h"
+#include "bootui.h"
+#include "bootguard.h"
+#include "setup.h"
 
 #include <windows.h>
 #include <string.h>
@@ -63,19 +66,24 @@ __asm__(
 extern void oss_frame_detour(void) asm("oss_frame_detour");
 
 static int g_capture_on;
+static int g_inited;                     // the mods' init ran (the first frame)
 static int g_input_on;
 static void (*g_pre_input)(void);
 void exec_set_pre_input(void (*fn)(void)) { g_pre_input = fn; }
 void frame_c(void) {
     g_frames++;
+    if (!g_inited) bootui_wait();        // the first frame: the loader thread may still be scanning mods
     if (g_pre_input) g_pre_input();      // profile per-frame work that feeds the input (dialogue skip)
     if (g_input_on) di_frame();          // advance the scripted input before mods run this frame
     exec_on_safepoint((void *)(uintptr_t)g_ti_mgr);
+    bootui_first_frame();                // (once) the loader's screens end: the game's picture is next
+    bootguard_frame();
     if (g_capture_on) {
         ddp_on_present((void *)(uintptr_t)g_present_ctx, (void *)(uintptr_t)g_present_hwnd);
         g_present_skip = (uint32_t)ddp_takeover_active();
         ui_wake();
     }
+    ui_companion_tick(g_capture_on && ddp_takeover_active());
 }
 uint32_t exec_frame(void) { return g_frames; }
 void *exec_screen_ctx(void) { return (void *)(uintptr_t)g_present_ctx; }
@@ -87,7 +95,7 @@ int      exec_armed(void)  { return g_armed; }
 // ── deferred mod inits (run on the main thread at the first safepoint) ───────
 #define MAX_DEFER 64
 static struct { char name[64], dir[MAX_PATH], path[MAX_PATH]; } g_defer[MAX_DEFER];
-static int g_ndefer, g_inited;
+static int g_ndefer;
 // native mods: OssModInit is deferred here too, so it runs on the engine thread (like Lua init).
 #define MAX_NDEFER 64
 static struct { char name[64]; OssModInitFn init; } g_ndef[MAX_NDEFER];
@@ -117,12 +125,17 @@ void exec_defer_fn(void (*fn)(void)) {
     else if (fn) ml_log("[exec] defer-fn list full");
 }
 static void run_deferred(void) {
+    if (g_nndef + g_ndefer > 0 && loader_safe_boot_late()) g_nndef = g_ndefer = 0;
     // Native mods first (typically infrastructure), then Lua mods — both on the engine thread.
     for (int i = 0; i < g_nndef; i++) {
         int rc = g_ndef[i].init(oss_api());
         ml_log("[exec] native mod init: %s -> %d", g_ndef[i].name, rc);
     }
-    for (int i = 0; i < g_ndefer; i++) lh_run_mod(g_defer[i].name, g_defer[i].dir, g_defer[i].path);
+    for (int i = 0; i < g_ndefer; i++) {
+        bootui_status("Loading mods (%d of %d): %s", i + 1, g_ndefer, g_defer[i].name);
+        lh_run_mod(g_defer[i].name, g_defer[i].dir, g_defer[i].path);
+    }
+    bootui_status("Starting the game\xe2\x80\xa6");
     for (int i = 0; i < g_ndeferfn; i++) g_deferfn[i]();
 }
 void exec_run_deferred_inline(void) { run_deferred(); }   // fallback (loader thread)
@@ -219,7 +232,7 @@ static int l_main(lua_State *L) {
     if (!lua_isfunction(L, 1)) return 0;
     lua_pushvalue(L, 1);
     int ref = luaL_ref(L, LUA_REGISTRYINDEX);
-    if (!g_armed) { run_ref_once(ref); return 0; }   // no executor: run now (already a safe thread)
+    if (!g_armed || setup_running()) { run_ref_once(ref); return 0; }   // no executor / a setup step: run now (already a safe thread)
     exec_cb j = { 0, ref, NULL, NULL };
     job_push(j);
     return 0;
@@ -257,6 +270,9 @@ void exec_push_on_frame(lua_State *L) { lua_pushcfunction(L, l_on_frame); }
 #define WM_OSS_BOOT (WM_APP + 0x5b01)
 static WNDPROC g_orig_wndproc;   // g_hwnd is declared up top (the safepoint activate-kick needs it)
 
+static volatile LONG g_settled;  // the frame hook is armed, or it is not going to be
+int exec_boot_settled(void) { return g_settled != 0; }
+void exec_set_window(void *h) { g_hwnd = (HWND)h; }   // core/bootui.c: the game just created its window
 void *exec_game_hwnd(void) { return (void *)g_hwnd; }   // reserved: the future in-game overlay backend hooks/tracks this
 
 // ── keepactive: keep the game running while its window is UNFOCUSED ────────────
@@ -298,23 +314,13 @@ static void install_safepoint_hook(void) {   // runs on the MAIN thread (in the 
     if (g_input_on) di_set_padkeys(config_get_str("padkeys", ""));       // pad buttons → keys (Steam Deck: BACK:H,LS:M)
     // ddraw capture / re-present backend (ddraw_present.cpp) rides the same hook.  The screen-ctx
     // layout (+0x164 mode, +0x16c back-buffer object) is verified on the SE builds; opt-out ddraw=0.
+    // What it does with the window was decided at the attach (ddp_boot_config).
     g_capture_on = config_get_bool("ddraw", 1);   // ctx layout verified on enold + ense-en + ense-jp (sml probe 2026-11-24)
-    if (g_capture_on) {
-        ddp_set_takeover(config_get_int("ddraw_takeover", 0));
-        // The UI's checkboxes persist to oss_mods.cfg ("loader.*", machine-managed) and win over oss_loader.cfg.
-        const char *pi = config_mod_get("loader.ddraw_integer"), *pd = config_mod_get("loader.ui_dock");
-        int integer = pi ? atoi(pi) != 0 : config_get_bool("ddraw_integer", 1);
-        ddp_set_scaling(integer, pi ? integer : config_get_bool("ddraw_snap", 1), config_get_int("ddraw_window_scale", 1));
-        // ddraw_filter (sharp / pixel / smooth; the launcher writes it) over ddraw_integer; vsync (1 / 0)
-        if (!pi) ddp_set_filter(config_get_str("ddraw_filter", ""));
-        ddp_set_vsync(config_get_bool("vsync", 1));
-        ddp_set_dock(pd ? atoi(pd) != 0 : config_get_bool("ui_dock", 0), config_get_int("ui_dock_width", 380));
-    }
     ml_log("[exec] frame hook armed @ %p (flip, %s)%s", va, sym_edition_tag(), g_capture_on ? " — ddraw capture on" : "");
 }
 
 static LRESULT CALLBACK boot_wndproc(HWND h, UINT m, WPARAM w, LPARAM l) {
-    if (m == WM_OSS_BOOT) { install_safepoint_hook(); return 0; }
+    if (m == WM_OSS_BOOT) { install_safepoint_hook(); InterlockedExchange(&g_settled, 1); return 0; }
     // In-game overlay (takeover): let the overlay's ImGui consume input (mouse/keyboard) so clicks on
     // the overlay don't fall through to the game.  No-op until the overlay is up / while hidden.  The
     // game window's WndProc runs on the engine thread — the same thread that owns the overlay's ImGui.
@@ -424,7 +430,7 @@ void exec_early_launcher(void) {
         ml_log("[exec] DialogBoxParamA hook failed — the launcher is clicked once visible");
 }
 
-int exec_bootstrap(void) {
+static int bootstrap(void) {
     if (!profile_current()) { ml_log("[exec] no game profile — executor disabled (fallback)"); return 0; }
     const oss_profile *p = profile_current();
     int skip = config_get_bool("skip_launcher", 1) && p->launcher_class;   // built-in default-on (hands-free boot)
@@ -452,4 +458,9 @@ int exec_bootstrap(void) {
     ml_log("[exec] game window %p subclassed — posting bootstrap to the main thread", (void *)g_hwnd);
     PostMessageA(g_hwnd, WM_OSS_BOOT, 0, 0);
     return 1;
+}
+int exec_bootstrap(void) {
+    int ok = bootstrap();
+    if (!ok) InterlockedExchange(&g_settled, 1);
+    return ok;
 }

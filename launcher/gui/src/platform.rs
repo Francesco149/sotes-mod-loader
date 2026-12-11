@@ -7,7 +7,8 @@
 //! (`sml_core::steam`).  Windows: the exe is started directly (Steam adopts it: SteamAppId).
 
 use anyhow::{bail, Context, Result};
-use sml_core::gamedir::{GameDir, ProxyInstaller};
+use sml_core::gamedir::{GameDir, ProxyInstaller, ProxyState};
+use sml_core::install::{InstalledManifest, SETUP_REV};
 use sml_core::steam::{self, AppInstall};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -25,12 +26,13 @@ const ICON: &[u8] = include_bytes!("../assets/icon.png"); // 256×256
 pub const SHORTCUT_NAME: &str = "Fortune Summoners Mods";
 pub const BIN_NAME: &str = if cfg!(windows) { "sotes-launcher.exe" } else { "FortuneSummonersModLauncher" };
 
-/// The default `oss_loader.cfg` the setup writes when the game has none (Linux / Steam Deck; edit freely).
+/// The default `oss_loader.cfg` the setup writes when the game has none (Linux / Steam Deck; edit freely).  Windows gets
+/// no file: the loader's own defaults (borderless, sharp, the screen's aspect and refresh rate) are the recommended settings.
 pub const DEFAULT_LOADER_CFG: &str = "\
 # Steam Deck defaults (written by the launcher's setup; edit freely)
 ddraw_takeover=1
 ddraw_integer=0
-aspect=16:10
+aspect=auto
 fps=auto
 ";
 
@@ -301,6 +303,34 @@ pub fn in_gamescope() -> bool {
 /// A Steam Deck / SteamOS device.
 pub fn on_deck() -> bool {
     in_gamescope() || std::env::var_os("SteamDeck").is_some() || Path::new("/etc/steamos-release").exists()
+}
+
+/// Whether the setup should open by itself on Windows: no game found yet, or a game folder the setup never finished in
+/// (a first install; one made by a launcher before 0.2, which installed no mods and no settings) or whose loader isn't
+/// this build's (an update, the old voice patch, a half install).  Stock mode is the player's choice: left alone.
+pub fn windows_needs_setup() -> bool {
+    let cfg = sml_core::launcher_cfg::LauncherConfig::load();
+    let dirs = windows_game_dirs(&cfg.game_path);
+    if dirs.is_empty() {
+        return true;
+    }
+    let Some(loader) = loader_dll() else { return false };
+    let pi = ProxyInstaller::new(loader, PathBuf::new());
+    dirs.iter().any(|g| match pi.detect(g) {
+        Ok(ProxyState::Disabled) => false,
+        Ok(ProxyState::Installed) => InstalledManifest::load(g).map_or(0, |m| m.setup_rev) < SETUP_REV,
+        _ => true,
+    })
+}
+
+/// The game folders on Windows: every installed Steam app of the game + the folder picked by hand.
+pub fn windows_game_dirs(picked: &str) -> Vec<GameDir> {
+    let mut out: Vec<GameDir> = steam::installed_games().into_iter().map(|a| GameDir::new(a.dir)).collect();
+    let p = PathBuf::from(picked.trim());
+    if !picked.trim().is_empty() && steam::ALL_EXES.iter().any(|e| p.join(e).is_file()) && !out.iter().any(|g| g.root == p) {
+        out.push(GameDir::new(p));
+    }
+    out
 }
 
 /// Write the default cfg ([`default_loader_cfg`]) when the game has no `oss_loader.cfg` yet (Linux).  Returns whether it wrote.

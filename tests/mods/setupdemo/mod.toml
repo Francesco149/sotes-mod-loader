@@ -1,0 +1,9 @@
+[mod]
+id          = "setupdemo"
+name        = "Setup demo"
+version     = "0.0.1"
+authors     = ["tests"]
+
+[setup]
+version     = "1"
+summary     = "Test only: counts to 40 and writes one text file into mod_data\\setupdemo. Changes nothing else."

@@ -32,21 +32,20 @@ ui_hz=0
 # the borderless-fullscreen takeover below.  1 = on (default), 0 = off.
 ddraw=1
 
-# TAKEOVER: instead of only mirroring, OWN the game window — skip the game's own (unsynced, ~130fps,
-# tearing) GDI present and drive the window ourselves with a vsync'd, sharp-bilinear, aspect-correct
-# present.  Much smoother than the game's windowed blit.  The mod.ui host also draws as an in-game
-# overlay on top of the frame (ui_key toggles it), replacing the companion window.  (Requires ddraw=1.)
-#   0 = off (default — the game window as the game drew it)
-#   1 = borderless-fullscreen (WS_POPUP over the monitor — looks/feels like exclusive fullscreen)
-#   2 = windowed (a normal RESIZABLE window, 2x game res — same smooth present; drag to resize)
-ddraw_takeover=0
+# How the game is shown (requires ddraw=1).  The loader drives the window itself: widescreen, smooth vsync'd scaling, the
+# mod panels on top (ui_key).  Display Settings in the game's Options (saved in oss_mods.cfg) wins over these rows.
+#   1 = borderless full screen (default)   2 = a resizable window   0 = the game's own 640x480 window, untouched
+ddraw_takeover=1
 
-# Takeover scaling.  ddraw_window_scale = the windowed takeover's starting size (N x 640x480, default 1);
-# ddraw_snap = window resizes snap to whole multiples (default 1); ddraw_integer = draw at the largest
-# whole multiple that fits, black borders (pixel-exact; default 1) — 0 = fill keeping the aspect.
-ddraw_window_scale=1
-ddraw_snap=1
-ddraw_integer=1
+# Window mode: the starting size, N x the game's picture (0 = the largest that fits, default); ddraw_snap = resizes snap to
+# whole multiples; ddraw_filter (below) = the scaling.
+ddraw_window_scale=0
+# aspect = auto (the screen's, default) | 4:3 | 16:10 | 16:9 | 21:9 ; fps = auto (the screen's refresh, default) | 60 | N
+#aspect=auto
+#fps=auto
+# The loading screen in the game window while it starts; the question after two starts that never got to the title.
+bootscreen=1
+bootguard=1
 # Dock the mod panel BESIDE the game instead of over it (takeover): the window widens by a ui_dock_width
 # sidebar.  The panel's own "Dock beside the game" / "Pixel-perfect scaling" checkboxes override these and
 # are remembered in oss_mods.cfg (loader.ui_dock / loader.ddraw_integer).  F10 hides the docked panel too.
@@ -93,4 +92,4 @@ bgmfix=auto
 # Safe boot: hold L1 (any XInput pad) or Shift while the game starts = no mods this run.  safeboot_ms = how long to
 # watch for it under Wine (Steam Input reports the held button ~1.1 s after start on the Deck).
 safeboot=1
-#safeboot_ms=2500
+#safeboot_ms=1500

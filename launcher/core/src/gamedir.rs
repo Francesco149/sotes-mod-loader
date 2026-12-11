@@ -1,14 +1,14 @@
 //! The game install directory: locating/validating it, the on-disk paths the loader reads
 //! (`mods\`, `oss_loader.cfg`, `oss_mods.cfg`, the log), and the loader **proxy** install.
 //!
-//! Proxy model (root README "Install"): the loader ships as a drop-in `version.dll`; the real
-//! version API it forwards to is `realver.dll` (normally a copy of `C:\Windows\SysWOW64\version.dll`
-//! — the game exe is never modified). So:
-//!   - **install** — put our `version.dll` in the game dir with `realver.dll` beside it as the
-//!     forward target. If a *foreign* `version.dll` is already there (the game shipped one), back
-//!     it up to `realver.dll` first ("rename the real one"); otherwise copy `realver.dll` from the
-//!     system version.dll.
-//!   - **uninstall** — restore `realver.dll` back to `version.dll`, undoing the swap.
+//! Proxy model (root README "Install"): the loader ships as a drop-in `version.dll` that forwards the real version API
+//! to the system's own DLL at run time (the game exe is never modified). So:
+//!   - **install** — put our `version.dll` in the game dir. One from an older tool of this family (an older loader, the
+//!     2026 Japanese voice patch — the loader has that fix built in) is replaced; any other one is kept as
+//!     `version.dll.oss-orig`.
+//!   - `realver.dll` (a copy of the system DLL; loaders up to 0.1.x forwarded to it) is now only the loader's fallback:
+//!     written when the system DLL is at hand, replaced when an older tool left a proxy under that name.
+//!   - **uninstall** — remove ours, put `version.dll.oss-orig` back.
 //!
 //!   - **stock mode** — park our `version.dll` as `version.dll.oss-off` (the game starts without the
 //!     loader; mods + settings stay); the next install / modded play puts it back.
@@ -58,7 +58,7 @@ impl GameDir {
     /// Candidate game dirs to probe, in priority order.
     fn candidate_dirs() -> Vec<PathBuf> {
         let mut dirs = vec![PathBuf::from(r"C:\oss-ennse-voice-repro\stock")]; // dev scratch copy
-        for lib in steam_libraries() {
+        for lib in crate::steam::libraries() {
             if let Ok(rd) = std::fs::read_dir(lib.join("steamapps").join("common")) {
                 dirs.extend(rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()));
             }
@@ -71,6 +71,10 @@ impl GameDir {
     }
     pub fn realver_dll(&self) -> PathBuf {
         self.root.join("realver.dll")
+    }
+    /// A `version.dll` of something else that was here before the loader (put back by the uninstall).
+    pub fn orig_dll(&self) -> PathBuf {
+        self.root.join("version.dll.oss-orig")
     }
     /// The loader parked by stock mode.
     pub fn parked_dll(&self) -> PathBuf {
@@ -113,14 +117,12 @@ impl GameDir {
 pub enum ProxyState {
     /// No `version.dll` — the loader is absent (the game loads the system version.dll).
     NotInstalled,
-    /// Our loader `version.dll` + its `realver.dll` forward target — healthy.
+    /// Our loader `version.dll`, this build — healthy.
     Installed,
-    /// Our loader `version.dll` is present but `realver.dll` (the forward target) is missing —
-    /// the proxy would fail to forward; [`ProxyInstaller::install`] repairs it.
-    NeedsRepair,
     /// A loader `version.dll` of another build (it carries the loader's marker) — install refreshes it.
     Outdated,
-    /// A `version.dll` that isn't our loader is present — install backs it up to `realver.dll`.
+    /// A `version.dll` that isn't our loader is present — the old Japanese voice patch (install replaces it) or
+    /// something else (install keeps it as `version.dll.oss-orig`).
     Foreign,
     /// Stock mode: the loader is parked as `version.dll.oss-off` (the game starts without it);
     /// `set_stock(false)` / `install` put it back.
@@ -136,13 +138,21 @@ pub fn has_marker(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|b| b.windows(LOADER_MARKER.len()).any(|w| w == LOADER_MARKER))
 }
 
+/// Strings only `version.dll` proxies of this family carry: the old voice patch's log, the static forwards to
+/// `realver.dll` every one of them had.  Such a DLL is never worth keeping, and never a forward target.
+const FAMILY_MARKERS: [&[u8]; 3] = [LOADER_MARKER, b"oss_voice.log", b"realver.GetFileVersionInfoA"];
+
+/// Whether a DLL is one of this family's proxies (a loader of any build, the old voice patch).
+pub fn is_family_proxy(path: &Path) -> bool {
+    std::fs::read(path).is_ok_and(|b| FAMILY_MARKERS.iter().any(|m| b.windows(m.len()).any(|w| w == *m)))
+}
+
 /// Installs / repairs / removes the loader proxy in a game dir.
 pub struct ProxyInstaller {
     /// Our built `version.dll` (the proxy to drop in). Also the identity oracle: a game-dir
     /// `version.dll` is "ours" iff it byte-matches this.
     pub loader_dll: PathBuf,
-    /// Where to source `realver.dll` when the game dir has no `version.dll` to back up. Defaults
-    /// to the 32-bit system version.dll.
+    /// Where `realver.dll` (the loader's fallback) is copied from: the 32-bit system version.dll.
     pub system_version_dll: PathBuf,
 }
 
@@ -184,11 +194,7 @@ impl ProxyInstaller {
             return Ok(ProxyState::Disabled);
         }
         if self.loader_dll.is_file() && self.is_ours(&v)? {
-            Ok(if g.realver_dll().exists() {
-                ProxyState::Installed
-            } else {
-                ProxyState::NeedsRepair
-            })
+            Ok(ProxyState::Installed)
         } else if marked {
             Ok(ProxyState::Outdated)
         } else {
@@ -234,30 +240,24 @@ impl ProxyInstaller {
         let r = g.realver_dll();
 
         match self.detect(g)? {
-            // Already ours — just refresh version.dll from the loader (repair to the latest build).
-            ProxyState::Installed => self.write_proxy(&v)?,
-            // Ours (this build or another) but maybe no forward target — restore realver from the
-            // system, refresh the proxy.  Never back an old loader up as realver (it would load itself).
-            ProxyState::NeedsRepair | ProxyState::Outdated => {
-                self.ensure_realver(&r)?;
-                self.write_proxy(&v)?;
-            }
-            // Nothing there — realver from the system, then drop the proxy.
-            ProxyState::NotInstalled => {
-                self.ensure_realver(&r)?;
-                self.write_proxy(&v)?;
-            }
-            // A real version.dll sits in the game dir — back it up to realver (the forward target),
-            // then drop the proxy over it.
             ProxyState::Disabled => bail!("the parked loader could not be restored"),
-            ProxyState::Foreign => {
-                if !r.exists() {
-                    std::fs::rename(&v, &r)
-                        .with_context(|| format!("backing up {} -> {}", v.display(), r.display()))?;
+            ProxyState::Foreign if !is_family_proxy(&v) => {
+                let o = g.orig_dll();
+                if o.exists() {
+                    std::fs::remove_file(&v).with_context(|| format!("removing {}", v.display()))?;
+                } else {
+                    std::fs::rename(&v, &o).with_context(|| format!("keeping {} as {}", v.display(), o.display()))?;
                 }
-                self.write_proxy(&v)?;
             }
+            _ => {}
         }
+        if is_family_proxy(&r) {
+            std::fs::remove_file(&r).with_context(|| format!("removing the stale {}", r.display()))?;
+        }
+        if !r.exists() && self.system_version_dll.is_file() {
+            let _ = std::fs::copy(&self.system_version_dll, &r); // only the loader's fallback: fine without
+        }
+        self.write_proxy(&v)?;
 
         let st = self.detect(g)?;
         if st != ProxyState::Installed {
@@ -266,19 +266,22 @@ impl ProxyInstaller {
         Ok(st)
     }
 
-    /// Remove the proxy: if our `version.dll` is present, delete it and restore `realver.dll`
-    /// back to `version.dll` (undoing the swap). Idempotent; a no-op if we're not installed. A
+    /// Remove the proxy: our `version.dll` and `realver.dll` go, a `version.dll.oss-orig` comes back. Idempotent; a
     /// *foreign* version.dll is left untouched.
     pub fn uninstall(&self, g: &GameDir) -> Result<()> {
-        let v = g.version_dll();
-        let r = g.realver_dll();
-        if v.exists() && (has_marker(&v) || self.is_ours(&v)?) {
+        let (v, r, o) = (g.version_dll(), g.realver_dll(), g.orig_dll());
+        if v.exists() && (has_marker(&v) || self.is_ours(&v).unwrap_or(false)) {
             std::fs::remove_file(&v).with_context(|| format!("removing {}", v.display()))?;
         }
         let _ = std::fs::remove_file(g.parked_dll());
-        if r.exists() && !v.exists() {
-            std::fs::rename(&r, &v)
-                .with_context(|| format!("restoring {} -> {}", r.display(), v.display()))?;
+        if v.exists() {
+            return Ok(());
+        }
+        if r.exists() {
+            std::fs::remove_file(&r).with_context(|| format!("removing {}", r.display()))?;
+        }
+        if o.exists() {
+            std::fs::rename(&o, &v).with_context(|| format!("restoring {}", o.display()))?;
         }
         Ok(())
     }
@@ -288,61 +291,6 @@ impl ProxyInstaller {
             .with_context(|| format!("writing proxy {}", version_dll.display()))?;
         Ok(())
     }
-
-    fn ensure_realver(&self, realver: &Path) -> Result<()> {
-        if realver.exists() {
-            return Ok(());
-        }
-        if !self.system_version_dll.is_file() {
-            bail!(
-                "no realver.dll and the system version.dll is missing: {}",
-                self.system_version_dll.display()
-            );
-        }
-        std::fs::copy(&self.system_version_dll, realver).with_context(|| {
-            format!(
-                "copying {} -> {}",
-                self.system_version_dll.display(),
-                realver.display()
-            )
-        })?;
-        Ok(())
-    }
-}
-
-/// Steam library roots (the default install + any in `libraryfolders.vdf`), de-duplicated.
-fn steam_libraries() -> Vec<PathBuf> {
-    let mut steam_roots: Vec<PathBuf> = ["ProgramFiles(x86)", "ProgramFiles"]
-        .iter()
-        .filter_map(|e| std::env::var_os(e))
-        .map(|pf| PathBuf::from(pf).join("Steam"))
-        .collect();
-    steam_roots.push(PathBuf::from(r"C:\Program Files (x86)\Steam"));
-
-    let mut libs = Vec::new();
-    for steam in steam_roots {
-        if steam.is_dir() {
-            libs.push(steam.clone());
-        }
-        if let Ok(vdf) = std::fs::read_to_string(steam.join("steamapps").join("libraryfolders.vdf")) {
-            libs.extend(parse_vdf_paths(&vdf).into_iter().map(PathBuf::from));
-        }
-    }
-    libs.sort();
-    libs.dedup();
-    libs
-}
-
-/// Extract `"path"` values from a Steam `libraryfolders.vdf` (lines like `"path"  "D:\\SteamLibrary"`).
-/// VDF escapes backslashes as `\\`, unescaped back to `\`.
-fn parse_vdf_paths(vdf: &str) -> Vec<String> {
-    vdf.lines()
-        .filter_map(|line| {
-            let rest = line.trim().strip_prefix("\"path\"")?;
-            let after = &rest[rest.find('"')? + 1..];
-            Some(after[..after.find('"')?].replace("\\\\", "\\"))
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -394,41 +342,53 @@ mod tests {
     }
 
     #[test]
-    fn foreign_version_dll_is_backed_up_then_restored() {
+    fn foreign_version_dll_is_kept_then_restored() {
         let (_td, g, inst) = fixture();
-        // The game shipped its own version.dll, no realver yet.
         fs::write(g.version_dll(), GAME_SHIPPED).unwrap();
         assert_eq!(inst.detect(&g).unwrap(), ProxyState::Foreign);
-
         inst.install(&g).unwrap();
-        assert_eq!(fs::read(g.version_dll()).unwrap(), LOADER); // proxy dropped in
-        assert_eq!(fs::read(g.realver_dll()).unwrap(), GAME_SHIPPED); // real one preserved
-
+        assert_eq!(fs::read(g.version_dll()).unwrap(), LOADER);
+        assert_eq!(fs::read(g.orig_dll()).unwrap(), GAME_SHIPPED);
+        assert_eq!(fs::read(g.realver_dll()).unwrap(), SYSTEM); // never a forward target
         inst.uninstall(&g).unwrap();
-        assert_eq!(fs::read(g.version_dll()).unwrap(), GAME_SHIPPED); // real one restored
-        assert!(!g.realver_dll().exists());
+        assert_eq!(fs::read(g.version_dll()).unwrap(), GAME_SHIPPED);
+        assert!(!g.realver_dll().exists() && !g.orig_dll().exists());
+    }
+
+    /// The 2026 voice patch: version.dll + realver.dll; also the broken shapes (no realver, the patch AS realver).
+    #[test]
+    fn old_voice_patch_is_replaced() {
+        let patch: &[u8] = b"MZ %soss_voice.log realver.GetFileVersionInfoA";
+        for realver in [Some(SYSTEM), None, Some(patch)] {
+            let (_td, g, inst) = fixture();
+            fs::write(g.version_dll(), patch).unwrap();
+            if let Some(r) = realver {
+                fs::write(g.realver_dll(), r).unwrap();
+            }
+            assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
+            assert_eq!(fs::read(g.version_dll()).unwrap(), LOADER);
+            assert_eq!(fs::read(g.realver_dll()).unwrap(), SYSTEM);
+            assert!(!g.orig_dll().exists());
+            inst.uninstall(&g).unwrap();
+            assert!(!g.version_dll().exists() && !g.realver_dll().exists());
+        }
     }
 
     #[test]
-    fn repairs_missing_realver() {
-        let (_td, g, inst) = fixture();
-        inst.install(&g).unwrap();
-        fs::remove_file(g.realver_dll()).unwrap();
-        assert_eq!(inst.detect(&g).unwrap(), ProxyState::NeedsRepair);
+    fn installs_without_a_system_dll_at_hand() {
+        let (td, g, _) = fixture();
+        let inst = ProxyInstaller::new(td.path().join("build/version.dll"), "/nonexistent/version.dll");
         assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
-        assert_eq!(fs::read(g.realver_dll()).unwrap(), SYSTEM);
+        assert!(!g.realver_dll().exists());
     }
 
     #[test]
-    fn uninstall_of_system_copy_restores_version_dll() {
+    fn uninstall_leaves_a_clean_dir() {
         let (_td, g, inst) = fixture();
-        inst.install(&g).unwrap(); // realver = system copy
+        inst.install(&g).unwrap();
         inst.uninstall(&g).unwrap();
-        // realver renamed back to version.dll; now a system copy sits there (harmless, forwards fine).
-        assert_eq!(fs::read(g.version_dll()).unwrap(), SYSTEM);
-        assert!(!g.realver_dll().exists());
-        // It's no longer "ours", so a re-detect sees a foreign dll (which a reinstall would back up).
-        assert_eq!(inst.detect(&g).unwrap(), ProxyState::Foreign);
+        assert_eq!(fs::read_dir(&g.root).unwrap().count(), 0);
+        assert_eq!(inst.detect(&g).unwrap(), ProxyState::NotInstalled);
     }
 
     /// A loader build carries the marker; an older build is refreshed (never backed up as realver).
@@ -463,32 +423,6 @@ mod tests {
         let (_td, g, _inst) = fixture();
         let bad = ProxyInstaller::new("/nonexistent/version.dll", "/nonexistent/system.dll");
         assert!(bad.install(&g).is_err());
-    }
-
-    #[test]
-    fn parses_steam_library_paths_from_vdf() {
-        let vdf = r#"
-"libraryfolders"
-{
-    "0"
-    {
-        "path"		"C:\\Program Files (x86)\\Steam"
-        "label"		""
-    }
-    "1"
-    {
-        "path"		"D:\\SteamLibrary"
-    }
-}
-"#;
-        assert_eq!(
-            parse_vdf_paths(vdf),
-            vec![
-                r"C:\Program Files (x86)\Steam".to_string(),
-                r"D:\SteamLibrary".to_string()
-            ]
-        );
-        assert!(parse_vdf_paths("no paths here").is_empty());
     }
 
     #[test]

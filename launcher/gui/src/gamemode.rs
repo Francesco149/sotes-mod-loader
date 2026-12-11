@@ -13,6 +13,7 @@ use crate::App;
 use eframe::egui;
 use sml_core::cfg::KvFile;
 use sml_core::gamedir::{GameDir, ProxyInstaller, ProxyState};
+use sml_core::install::{InstalledManifest, SETUP_REV};
 use sml_core::steam;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -38,11 +39,15 @@ pub struct Gm {
     /// Close the launcher at this time (after "Starting…").
     pub close_at: Option<Instant>,
     pub setup_log: Vec<String>,
+    /// "Set up / repair" was asked for by hand: the loader's settings go back to the recommended ones too.
+    pub repair: bool,
+    /// The setup's mod list: id → install it (filled when the registry arrives, then the player's).
+    pub pick: std::collections::BTreeMap<String, bool>,
 }
 
 impl Gm {
     pub fn new(screen: Screen, game_mode: bool) -> Self {
-        Gm { screen, game_mode, focus_first: true, lr: 0, close_at: None, setup_log: Vec::new() }
+        Gm { screen, game_mode, focus_first: true, lr: 0, close_at: None, setup_log: Vec::new(), repair: false, pick: Default::default() }
     }
     fn go(&mut self, s: Screen) {
         self.screen = s;
@@ -71,10 +76,10 @@ struct Opt {
 
 /// The handheld settings (the rest stay in the desktop launcher).  `scaling` is special: see [`scaling_get`].
 const OPTS: &[Opt] = &[
-    Opt { label: "Display", key: "ddraw_takeover", values: &[("borderless", "1"), ("windowed", "2"), ("off (the game's own)", "0")], default: "0" },
-    Opt { label: "Scaling", key: SCALING_KEY, values: &[("sharp", "sharp"), ("pixel", "pixel"), ("smooth", "smooth")], default: "pixel" },
+    Opt { label: "Display", key: "ddraw_takeover", values: &[("borderless", "1"), ("windowed", "2"), ("off (the game's own)", "0")], default: "1" },
+    Opt { label: "Scaling", key: SCALING_KEY, values: &[("sharp", "sharp"), ("pixel", "pixel"), ("smooth", "smooth")], default: "sharp" },
     Opt { label: "Aspect ratio", key: "aspect", values: &[("4:3", "4:3"), ("16:10", "16:10"), ("16:9", "16:9"), ("auto", "auto")], default: "auto" },
-    Opt { label: "Frame rate", key: "fps", values: &[("60", "60"), ("auto (the screen's)", "auto")], default: "60" },
+    Opt { label: "Frame rate", key: "fps", values: &[("60", "60"), ("auto (the screen's)", "auto")], default: "auto" },
     Opt { label: "VSync", key: "vsync", values: &[("on", "1"), ("off", "0")], default: "1" },
     Opt { label: "Music fix (Proton)", key: "bgmfix", values: &[("auto", "auto"), ("on", "on"), ("off", "off")], default: "auto" },
 ];
@@ -86,8 +91,8 @@ fn scaling_get(kv: &KvFile) -> String {
     match kv.get(SCALING_KEY) {
         Some(v) if ["sharp", "pixel", "smooth"].contains(&v) => v.to_owned(),
         _ => match kv.get("ddraw_integer").map(|v| v.trim()) {
-            Some("0") | Some("false") | Some("off") => "sharp".into(),
-            _ => "pixel".into(), // the loader's default: ddraw_integer=1
+            Some("1") | Some("true") | Some("on") => "pixel".into(),
+            _ => "sharp".into(), // the loader's default
         },
     }
 }
@@ -258,12 +263,16 @@ impl App {
         }
     }
 
-    /// The game folders this screen acts on: every installed Steam app (Linux), else the chosen game dir.
+    /// The game folders this screen acts on: every installed Steam app + a folder picked by hand (a copy outside Steam).
     pub(crate) fn game_dirs(&self) -> Vec<(String, GameDir)> {
-        if !self.steam_apps.is_empty() {
-            return self.steam_apps.iter().map(|a| (a.game.name.to_owned(), GameDir::new(a.dir.clone()))).collect();
+        let mut out: Vec<(String, GameDir)> = self.steam_apps.iter().map(|a| (a.game.name.to_owned(), GameDir::new(a.dir.clone()))).collect();
+        if let Some(g) = &self.game {
+            let canon = |p: &std::path::Path| std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf());
+            if !out.iter().any(|(_, o)| canon(&o.root) == canon(&g.root)) {
+                out.push((if platform::is_classic(g) { "2012 edition" } else { "game" }.to_owned(), g.clone()));
+            }
         }
-        self.game.iter().map(|g| ("game".to_owned(), g.clone())).collect()
+        out
     }
 
     fn app_installed(&self, game: steam::Game) -> Option<&steam::AppInstall> {
@@ -275,7 +284,7 @@ impl App {
         let on = self.installed.iter().filter(|m| self.mod_enabled(&m.id)).count();
         match self.proxy {
             Some(ProxyState::Disabled) => ("Stock game: the loader is off".into(), WARN),
-            Some(ProxyState::Installed) | Some(ProxyState::Outdated) | Some(ProxyState::NeedsRepair) => match platform::prefix_state(g) {
+            Some(ProxyState::Installed) | Some(ProxyState::Outdated) => match platform::prefix_state(g) {
                 PrefixState::NoPrefix => ("Modded — start the game once from Steam first (Proton sets up on the first start)".into(), WARN),
                 _ => (format!("Modded — {on} of {} mods on", self.installed.len()), OK),
             },
@@ -315,9 +324,9 @@ impl App {
         };
         let mut play: Option<(Option<steam::AppInstall>, &str)> = None;
         if let Some(a) = &se {
-            let en = row(ui, "▶  Play English", Some(&format!("Special Edition, with mods — pick “English” in Steam's prompt{back_on}")), true);
+            let en = row(ui, "▶  Play English", Some(&format!("Special Edition, with mods{}{back_on}", if cfg!(windows) { "" } else { " — pick “English” in Steam's prompt" })), true);
             focus(&en);
-            let jp = row(ui, "▶  Play Japanese", Some(&format!("Special Edition, with mods — pick “Japanese”{back_on}")), true);
+            let jp = row(ui, "▶  Play Japanese", Some(&format!("Special Edition, with mods{}{back_on}", if cfg!(windows) { "" } else { " — pick “Japanese”" })), true);
             if en.clicked() {
                 play = Some((Some(a.clone()), "English"));
             }
@@ -337,6 +346,7 @@ impl App {
         let mods = row(ui, "Mods", Some(&mods_sub), false);
         let settings = row(ui, "Settings", Some("display, scaling, aspect, frame rate, music fix…"), false);
         let update = row(ui, "Update mods", Some(&upd_sub), false);
+        let repair = row(ui, "Set up / repair", Some("loader, recommended settings and mods in one go"), false);
         let quit = row(ui, "Quit", None, false);
         ui.add_space(8.0);
         ui.label(
@@ -358,6 +368,13 @@ impl App {
         }
         if update.clicked() {
             self.gm_update();
+        }
+        if repair.clicked() {
+            let gm = self.gm.as_mut().unwrap();
+            gm.repair = true;
+            gm.setup_log.clear();
+            gm.pick.clear();
+            gm.go(Screen::Setup);
         }
         if quit.clicked() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
@@ -635,55 +652,85 @@ impl App {
 
     /// First run (the downloaded binary double-clicked): one button does the whole install.
     fn gm_setup(&mut self, ui: &mut egui::Ui, focus_first: bool) {
-        let found: Vec<String> = self.game_dirs().iter().map(|(l, g)| format!("{l}: {}", g.root.display())).collect();
         let log = self.gm.as_ref().map(|g| g.setup_log.clone()).unwrap_or_default();
         if !log.is_empty() {
-            egui::ScrollArea::vertical().max_height(ui.available_height() - 140.0).show(ui, |ui| {
-                for l in &log {
-                    let col = if l.starts_with('✗') { WARN } else { TEXT };
-                    ui.label(egui::RichText::new(l).size(18.0).color(col));
-                }
-                if let Some(j) = &self.bgm_job {
-                    ui.label(egui::RichText::new(j.progress()).size(18.0).color(GOLD));
-                }
-            });
+            return self.gm_setup_done(ui, focus_first, &log);
+        }
+        let dirs = self.game_dirs();
+        if dirs.is_empty() {
+            ui.label(egui::RichText::new("Fortune Summoners wasn't found in your Steam libraries. Install it in Steam first, or show where it is.").size(19.0).color(WARN));
             ui.add_space(12.0);
-            let close = row(ui, "Close", None, true);
+            let pick = row(ui, "Choose the game folder…", Some("the one with sotes_en.exe / sotes.exe"), true);
             if focus_first {
-                close.request_focus();
+                pick.request_focus();
             }
-            let full = row(ui, "Open the full launcher", Some("all mods, every setting"), false);
-            if close.clicked() {
-                ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+            let full = row(ui, "Open the full launcher", None, false);
+            if pick.clicked() {
+                if let Some(d) = rfd::FileDialog::new().set_title("The Fortune Summoners folder").pick_folder() {
+                    if steam::ALL_EXES.iter().any(|e| d.join(e).is_file()) {
+                        self.game_path = platform::path_str(&d);
+                        self.use_game_dir();
+                        self.game_exe = if d.join("sotes_en.exe").is_file() { "sotes_en.exe".into() } else { "sotes.exe".into() };
+                    } else {
+                        self.status = format!("no sotes_en.exe / sotes.exe in {}", d.display());
+                    }
+                }
             }
             if full.clicked() {
                 self.gm = None;
             }
             return;
         }
-        if found.is_empty() {
-            ui.label(egui::RichText::new("Fortune Summoners wasn't found in your Steam libraries. Install it in Steam first.").size(19.0).color(WARN));
-        }
-        for f in &found {
-            ui.label(egui::RichText::new(format!("Found {f}")).size(19.0).color(OK));
-        }
-        ui.add_space(6.0);
-        for l in [
-            "This installs the mod loader and the mods, converts the game's music for Proton,",
-            "sets handheld display defaults, and adds “Fortune Summoners Mods” to Steam —",
-            "open it in Game Mode to play with mods, switch mods, change settings or play stock.",
-        ] {
-            ui.label(egui::RichText::new(l).size(19.0).color(TEXT));
-        }
-        ui.add_space(16.0);
         let busy = self.fetch_rx.is_some();
+        let cands = self.setup_candidates();
+        if let Some(g) = self.gm.as_mut() {
+            for (id, _, _, on) in &cands {
+                g.pick.entry(id.clone()).or_insert(*on);
+            }
+        }
+        for (l, g) in &dirs {
+            ui.label(egui::RichText::new(format!("Found {l}: {}", g.root.display())).size(17.0).color(OK));
+        }
+        let heal = dirs.iter().any(|(_, g)| self.setup_resets(g));
+        let mut lines: Vec<&str> = vec!["This installs the mod loader and the mods picked below. The game's own files and your saves are not touched."];
+        if heal {
+            lines.push("An earlier mod setup is here: it is updated and its settings go back to the recommended ones (a backup is kept).");
+        }
+        if !cfg!(windows) {
+            lines.push("It also converts the game's music for Proton and adds “Fortune Summoners Mods” to Steam: open that in Game Mode.");
+        }
+        for l in lines {
+            ui.label(egui::RichText::new(l).size(17.0).color(TEXT));
+        }
+        ui.add_space(10.0);
         let go = ui
-            .add_enabled_ui(!found.is_empty() && !busy, |ui| row(ui, if busy { "Loading the mod list…" } else { "Install Fortune Summoners Mods" }, None, true))
+            .add_enabled_ui(!busy, |ui| row(ui, if busy { "Loading the mod list…" } else if heal { "Update and repair" } else { "Install" }, None, true))
             .inner;
         if focus_first {
             go.request_focus();
         }
-        let skip = row(ui, "Skip — open the full launcher", None, false);
+        let mut flip: Option<String> = None;
+        let mut skip = false;
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for (id, name, about, _) in &cands {
+                let on = self.gm.as_ref().is_some_and(|g| g.pick.get(id).copied().unwrap_or(false));
+                let r = row(ui, &format!("{}  {name}", if on { "●" } else { "○" }), Some(about), false);
+                if ui.memory(|m| m.has_focus(r.id)) {
+                    r.scroll_to_me(None);
+                }
+                if r.clicked() {
+                    flip = Some(id.clone());
+                }
+            }
+            if !busy && cands.is_empty() {
+                ui.label(egui::RichText::new("The mod list couldn't be loaded (no internet?). The loader is installed anyway; run this again later for the mods.").size(17.0).color(WARN));
+            }
+            skip = row(ui, "Skip — open the full launcher", None, false).clicked();
+        });
+        if let (Some(id), Some(g)) = (flip, self.gm.as_mut()) {
+            let v = g.pick.get(&id).copied().unwrap_or(false);
+            g.pick.insert(id, !v);
+        }
         if go.clicked() {
             let log = self.run_setup(false);
             if let Some(g) = self.gm.as_mut() {
@@ -691,9 +738,82 @@ impl App {
                 g.focus_first = true;
             }
         }
-        if skip.clicked() {
+        if skip {
             self.gm = None;
         }
+    }
+
+    /// The setup ran: its result, then Play.
+    fn gm_setup_done(&mut self, ui: &mut egui::Ui, focus_first: bool, log: &[String]) {
+        let bad = log.iter().any(|l| l.starts_with('✗'));
+        ui.label(egui::RichText::new(if bad { "Not everything worked" } else { "Ready to play" }).size(26.0).color(if bad { WARN } else { OK }));
+        ui.add_space(6.0);
+        let is_se = self.app_installed(steam::SE).is_some() || self.game.as_ref().is_some_and(|g| !platform::is_classic(g));
+        let play = row(ui, "▶  Play", Some(if cfg!(windows) { "from now on starting the game from Steam works the same" } else { "through Steam" }), true);
+        if focus_first {
+            play.request_focus();
+        }
+        let close = row(ui, "Close", None, false);
+        let full = row(ui, "Open the full launcher", Some("all mods, every setting"), false);
+        ui.add_space(8.0);
+        egui::ScrollArea::vertical().show(ui, |ui| {
+            for l in log {
+                let col = if l.starts_with('✗') { WARN } else { DIM };
+                ui.label(egui::RichText::new(l).size(15.0).color(col));
+            }
+            if let Some(j) = &self.bgm_job {
+                ui.label(egui::RichText::new(j.progress()).size(15.0).color(GOLD));
+            }
+        });
+        if play.clicked() {
+            let ctx = ui.ctx().clone();
+            let app = self.app_installed(if is_se { steam::SE } else { steam::CLASSIC }).cloned().or_else(|| {
+                self.game.as_ref().map(|g| steam::AppInstall { game: if is_se { steam::SE } else { steam::CLASSIC }, dir: g.root.clone(), library: PathBuf::new() })
+            });
+            self.gm_play(&ctx, app, if is_se { "English" } else { "2012" });
+            if let Some(g) = self.gm.as_mut() {
+                if !matches!(g.screen, Screen::Note { .. }) && self.bgm_job.is_none() {
+                    g.close_at = Some(Instant::now() + Duration::from_millis(2500)); // set up and playing: done here
+                }
+            }
+        }
+        if close.clicked() {
+            ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+        if full.clicked() {
+            self.gm = None;
+        }
+    }
+
+    /// Whether the setup puts this folder's loader settings back to the recommended ones: asked for by hand, or (Windows)
+    /// an install from before the setup existed there, which could only be made to start by switching things off.
+    fn setup_resets(&self, g: &GameDir) -> bool {
+        let old = cfg!(windows) && InstalledManifest::load(g).map_or(0, |m| m.setup_rev) < SETUP_REV;
+        (old && (g.oss_loader_cfg().exists() || g.version_dll().exists())) || (g.version_dll().exists() && self.gm.as_ref().is_some_and(|x| x.repair))
+    }
+
+    /// The mods the setup offers: `(id, name, what it is, picked)` — every released mod of the sources that needs no file
+    /// from the player, minus the skip list.  Picked unless the player switched it off, or left it out / removed it after an
+    /// earlier setup.
+    fn setup_candidates(&self) -> Vec<(String, String, String, bool)> {
+        let mans: Vec<InstalledManifest> = self.game_dirs().iter().map(|(_, g)| InstalledManifest::load(g).unwrap_or_default()).collect();
+        let mut out: Vec<(String, String, String, bool)> = Vec::new();
+        for reg in self.catalog.iter().filter_map(|s| s.result.as_ref().ok()) {
+            for m in &reg.mods {
+                let Some(v) = m.latest() else { continue };
+                let user_file = v.files.iter().any(|f| matches!(f, sml_core::registry::FileSpec::UserSupplied { .. }));
+                if user_file || platform::SETUP_SKIP_MODS.contains(&m.id.as_str()) || out.iter().any(|o| o.0 == m.id) {
+                    continue;
+                }
+                let have = mans.iter().any(|x| x.is_installed(&m.id));
+                let offered = mans.iter().any(|x| x.offered.contains(&m.id));
+                let on = if have { self.mod_enabled(&m.id) } else { !offered };
+                let about = m.description.split(['.', ':']).next().unwrap_or("").trim();
+                let about = if about.chars().count() > 50 { about.chars().take(48).collect::<String>() + "…" } else { about.to_owned() };
+                out.push((m.id.clone(), m.name.clone(), about, on));
+            }
+        }
+        out
     }
 
     /// The whole install, step by step; each line reports one step.  `cli` = the music conversion runs here with
@@ -727,17 +847,11 @@ impl App {
             say(&mut log, "✗ this launcher build carries no loader (version.dll)".into());
             return log;
         };
-        // the mods every game gets: each source's released mods, minus the skip list and those needing a user file
-        let mut defaults: Vec<String> = Vec::new();
-        for reg in self.catalog.iter().filter_map(|s| s.result.as_ref().ok()) {
-            for m in &reg.mods {
-                let Some(v) = m.latest() else { continue };
-                let user_file = v.files.iter().any(|f| matches!(f, sml_core::registry::FileSpec::UserSupplied { .. }));
-                if !user_file && !platform::SETUP_SKIP_MODS.contains(&m.id.as_str()) && !defaults.contains(&m.id) {
-                    defaults.push(m.id.clone());
-                }
-            }
-        }
+        // the mods every game gets: the ones picked on the setup screen (the CLI: the screen's defaults)
+        let picks = self.gm.as_ref().map(|g| g.pick.clone()).unwrap_or_default();
+        let cands = self.setup_candidates();
+        let picked = |id: &str, dflt: bool| picks.get(id).copied().unwrap_or(dflt);
+        let defaults: Vec<String> = cands.iter().filter(|c| picked(&c.0, c.3)).map(|c| c.0.clone()).collect();
         if self.catalog.iter().all(|s| s.result.is_err()) {
             let why = self.catalog.iter().filter_map(|s| s.result.as_ref().err()).next().cloned().unwrap_or_else(|| "no source".into());
             say(&mut log, format!("✗ the mod list couldn't be loaded ({why}) — the loader is set up, mods later from Update mods"));
@@ -745,18 +859,17 @@ impl App {
         let mut bgm_dirs: Vec<(String, PathBuf)> = Vec::new();
         for (label, g) in dirs {
             let classic = platform::is_classic(&g);
-            // 1. loader + realver
+            let reset = self.setup_resets(&g);
+            let old_patch = g.version_dll().is_file() && !sml_core::gamedir::has_marker(&g.version_dll()) && sml_core::gamedir::is_family_proxy(&g.version_dll());
+            // 1. loader
             let src = platform::system_version_dll(Some(&g));
-            let had_realver = g.realver_dll().is_file();
             match ProxyInstaller::new(&loader, &src).install(&g) {
-                Ok(_) => say(
-                    &mut log,
-                    if had_realver {
-                        format!("✓ {label}: mod loader installed ({})", g.version_dll().display())
-                    } else {
-                        format!("✓ {label}: mod loader installed, realver.dll from {}", src.display())
-                    },
-                ),
+                Ok(_) => {
+                    say(&mut log, format!("✓ {label}: mod loader installed ({})", g.version_dll().display()));
+                    if old_patch {
+                        say(&mut log, format!("✓ {label}: the old Japanese voice patch is replaced (the loader does the same; sotesx_s.dll stays)"));
+                    }
+                }
                 Err(e) => {
                     say(&mut log, format!("✗ {label}: loader: {e:#}"));
                     continue;
@@ -778,8 +891,9 @@ impl App {
                 Ok(_) => {}
                 Err(e) => say(&mut log, format!("✗ {label}: Proton override: {e:#}")),
             }
-            // 3. music (the CLI converts here; the GUI on a thread after this loop)
-            if cli {
+            // 3. music (Proton; the CLI converts here, the GUI on a thread after this loop)
+            if cfg!(windows) {
+            } else if cli {
                 let line = std::sync::Mutex::new(String::new());
                 for l in platform::build_bgm(&[(label.clone(), g.root.clone())], false, &line, true) {
                     say(&mut log, l);
@@ -787,10 +901,17 @@ impl App {
             } else {
                 bgm_dirs.push((label.clone(), g.root.clone()));
             }
-            // 4. default loader settings
+            // 4. loader settings: back to the recommended ones when healing an old install; the defaults when there are none
+            if reset {
+                match sml_core::install::reset_loader_settings(&g) {
+                    Ok(true) => say(&mut log, format!("✓ {label}: recommended settings (the old ones: oss_loader.cfg.bak)")),
+                    Ok(false) => {}
+                    Err(e) => say(&mut log, format!("✗ {label}: settings: {e:#}")),
+                }
+            }
             match platform::write_default_cfg(&g) {
                 Ok(true) if classic => say(&mut log, format!("✓ {label}: handheld settings (borderless, sharp scaling)")),
-                Ok(true) => say(&mut log, format!("✓ {label}: handheld settings (borderless, sharp scaling, 16:10, frame rate auto)")),
+                Ok(true) => say(&mut log, format!("✓ {label}: handheld settings (borderless, sharp scaling, the screen's aspect and frame rate)")),
                 Ok(false) => {}
                 Err(e) => say(&mut log, format!("✗ {label}: oss_loader.cfg: {e:#}")),
             }
@@ -815,13 +936,46 @@ impl App {
                     },
                 );
             }
-            if classic {
+            // a mod that is there but not picked: off; picked but switched off: on again
+            let mut cfg_changed = false;
+            for c in cands.iter().filter(|c| self.manifest.is_installed(&c.0)) {
+                let key = format!("{MOD_ENABLED_PREFIX}{}", c.0);
+                let on = picked(&c.0, c.3);
+                if on != self.mod_enabled(&c.0) {
+                    if on {
+                        self.mods_cfg.remove(&key);
+                    } else {
+                        self.mods_cfg.set(&key, "false");
+                    }
+                    cfg_changed = true;
+                    say(&mut log, format!("✓ {label}: {} {}", c.0, if on { "on" } else { "off" }));
+                }
+            }
+            if cfg_changed {
+                self.save_mods_cfg();
+            }
+            // done here: remembered, so the setup doesn't come back by itself
+            if !cands.is_empty() {
+                self.manifest.setup_rev = SETUP_REV;
+                for c in &cands {
+                    if !self.manifest.offered.contains(&c.0) {
+                        self.manifest.offered.push(c.0.clone());
+                    }
+                }
+                if let Err(e) = self.manifest.save(&g) {
+                    say(&mut log, format!("✗ {label}: {e:#}"));
+                }
+            }
+            if classic && !cfg!(windows) {
                 say(&mut log, format!("! {}", platform::CLASSIC_PAD_NOTE_LONG));
             }
         }
         if let Some((_, g)) = self.game_dirs().first() {
             self.game_path = platform::path_str(&g.root);
             self.use_game_dir();
+        }
+        if cfg!(windows) {
+            return log; // the game starts from Steam as before; this exe stays where the player keeps it
         }
         match platform::self_install() {
             Ok(p) => say(&mut log, format!("✓ launcher installed ({})", p.display())),
@@ -851,8 +1005,13 @@ impl App {
     }
 }
 
-/// The setup screen opens when the downloaded copy (not the installed one) starts on Linux: a first install, or
-/// a newer download that refreshes the loader and the launcher.  "Skip" opens the full launcher.
+/// The setup screen opens by itself: on Linux when the downloaded copy (not the installed one) starts — a first install,
+/// or a newer download that refreshes the loader and the launcher; on Windows when a game folder needs it
+/// (`platform::windows_needs_setup`).  "Skip" opens the full launcher.
 pub fn needs_setup() -> bool {
-    !cfg!(windows) && !platform::running_installed()
+    if cfg!(windows) {
+        platform::windows_needs_setup()
+    } else {
+        !platform::running_installed()
+    }
 }

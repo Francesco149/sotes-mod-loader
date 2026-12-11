@@ -32,7 +32,7 @@ and a rework of the **voice patch** + **trainer** onto it.
 ## Architecture (bottom → top)
 
 ```
- version.dll proxy (host)  ── forwards version.* → realver.dll; single-instance; crash log
+ version.dll proxy (host)  ── forwards version.* → the system version.dll (verfwd.c); single-instance; crash log
    ├─ Memory service       ── guarded r/w, AOB scan, module base + ASLR reloc, struct/cdef
    ├─ Main-thread executor ── WndProc bootstrap → per-frame safepoint hook → job queue
    ├─ Hook registry        ── ONE trampoline per target VA → dispatcher → ordered mod chain
