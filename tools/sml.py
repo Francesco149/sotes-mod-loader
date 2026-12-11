@@ -20,6 +20,7 @@ Editions: enold (2012 EN), ense-en (SE EN), ense-jp (SE JP) — the user's unpac
 """
 import argparse
 import binascii
+import glob
 import json
 import os
 import shutil
@@ -73,6 +74,17 @@ def slot_prefix(slot):
     return PREFIX if slot == 0 else f"{PREFIX}-{slot}"
 
 
+def clear_game_temp(slot):
+    """the engine unpacks every track it plays to %TEMP%/liz*.wma and only a clean exit deletes it; `down` kills the
+    game, so a prefix grew to 46 GB in two weeks (2026-12-11)."""
+    for f in glob.glob(os.path.join(slot_prefix(slot), "drive_c/users/*/AppData/Local/Temp/liz*.*")):
+        if f.endswith((".wma", ".tmp")):
+            try:
+                os.unlink(f)
+            except OSError:
+                pass
+
+
 def free_slot():
     """one run per wine prefix: the game holds a single-instance mutex, and a prefix = one wineserver
     = one named-object namespace.  Slot 0 = the base prefix; slots 1.. are copies made on first use."""
@@ -84,9 +96,11 @@ def free_slot():
             if alive(m["game_pid"]):
                 used.add(m.get("slot", 0))
     slot = next(i for i in range(64) if i not in used)
+    clear_game_temp(slot)                 # the slot is idle: nobody reads these any more
     if slot and not os.path.exists(os.path.join(slot_prefix(slot), "system.reg")):
         ensure_prefix()
         subprocess.run(["cp", "-a", PREFIX, slot_prefix(slot)], check=True)
+        clear_game_temp(slot)             # slot 0 may be running: drop the copies of its tracks
     return slot
 
 
@@ -386,6 +400,7 @@ def cmd_down(a):
             if was_up:   # that run's own prefix (one run per prefix) — never anyone else's wineserver
                 subprocess.run(["wineserver", "-k"], env=dict(os.environ, WINEPREFIX=slot_prefix(m.get("slot", 0))),
                                stderr=subprocess.DEVNULL)
+                clear_game_temp(m.get("slot", 0))
             print(f"{r}: down")
 
 
