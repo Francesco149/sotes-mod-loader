@@ -147,6 +147,13 @@ overwrites in place), then `sotes-launcher.exe --setup --game DIR` (wine or Wind
 Windows 10 (galaxybook, 1080p at 125 %): saves identical, boot in 1.2 s to the first frame, 60 fps with 11 actors
 (272 uncapped).  Under wine without a window manager the title bar isn't repainted after boot; Windows is right.
 
+## Japanese voices — `tests/voice.lua`, `tests/voice_dialogue.sh`
+
+Nothing to switch on: the 2026-08 SE builds load `sotesx_s.dll` from the game folder themselves, and the loader's registrar
+fix (`voice`, on by default) keeps the monster sounds.  `tests/voice.lua` (title): 58/58 + 200/200 rows on EN + JP.
+`tests/voice_dialogue.sh R` (a run started with `--player --saves none`): a new game's intro plays its lines from the bank
+on EN + JP; with `sml up --no-voice` + `none`: no clip, same event.
+
 ## Magic circles — `tests/bench/circles.lua`
 
 16 mages + the party, all kept alive, uncapped; the stroke paths (`mod.gfx.gdifast(mode)`: 0 GDI, 1 the 0.1.x spans, 2 the

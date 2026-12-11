@@ -48,6 +48,9 @@ pub struct Mod {
     pub keywords: Vec<String>,
     #[serde(default)]
     pub target_games: Vec<String>,
+    /// The setup offers it unticked (a cheat, a demo): the player picks it. Absent = ticked.
+    #[serde(default)]
+    pub opt_in: bool,
     /// Another game this mod takes its data from: without it the setup doesn't pick the mod (the loader would only keep
     /// it off). Absent = needs nothing.
     #[serde(default)]

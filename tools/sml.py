@@ -187,6 +187,8 @@ def cmd_up(a):
     if keep:
         os.rename(keep, os.path.join(d, "mod_data"))
     for f in ASSETS:
+        if a.no_voice and f == "sotesx_s.dll":
+            continue
         src = os.path.join(ed["dir"], f)
         if os.path.exists(src):
             os.symlink(os.path.realpath(src), os.path.join(d, f))
@@ -487,6 +489,7 @@ def main():
     p = sp.add_parser("up"); p.add_argument("run"); p.add_argument("--edition", default="ense-en")
     p.add_argument("--mods"); p.add_argument("--saves", default="steam"); p.add_argument("--cfg", nargs="*")
     p.add_argument("--player", action="store_true", help="a player's fresh install: no oss_loader.cfg")
+    p.add_argument("--no-voice", action="store_true", help="without the Japanese voice bank sotesx_s.dll (most players)")
     p.add_argument("--screen", help="the X screen, WxH (default 1024x768)")
     p.add_argument("--bootstate", type=int, help="pretend the last N starts never finished")
     p.add_argument("--modcfg", nargs="*", help="oss_mods.cfg entries mod.key=value (e.g. wardrobe.arche=hair=Red)")

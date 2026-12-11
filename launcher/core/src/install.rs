@@ -343,6 +343,7 @@ mod tests {
             keywords: vec![],
             target_games: vec![],
             needs_game: None,
+            opt_in: false,
             versions: vec![],
         }
     }

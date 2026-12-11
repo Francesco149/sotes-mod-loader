@@ -15,7 +15,7 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
-## 0.2.0 (2026-12-11): fresh and broken installs, boot screens — NOT RELEASED YET
+## 0.2.0 (released 2026-12-11): fresh and broken installs, boot screens
 
 A player's report (Windows 10, SE, the old voice patch there before): no mods after the install, an ImGui assertion box at
 the start unless most loader settings were off, "2x" doing nothing.  Causes and fixes:
@@ -45,7 +45,7 @@ the start unless most loader settings were off, "2x" doing nothing.  Causes and 
 - Gate: `tests/boot.sh`.  Run on the Deck (Game Mode, both prompts by pad, L1), cutestation (the real Steam exe, an old
   voice-patch install healed) and a Windows 10 laptop.  **Open:** `tests/hall.sh` fails at the bard's custom sound (0.1.2
   too); while the game runs on another PC of the account, Steam on the Deck offers to stream it.
-- Release order: loader 0.2.0 first, then `tools/release_mod.py display` (0.1.2) + the registry.
+- Setup ticks every released mod but `opt_in` ones (registry: trainer, testroom). Japanese voices: on by themselves when `sotesx_s.dll` is in the game folder (checked: battle, monsters, dialogue; TESTING.md).
 
 ## Steam Deck (2026-12-06) — read `docs/STEAMDECK.md`
 
