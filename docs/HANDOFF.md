@@ -15,6 +15,15 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## Next SE update: DX event voices (announced 2026-12-12) — baseline is backed up
+
+Lizsoft (@LIZSOFT_MEL, 2026-12-12): the DX edition's event voices will come to SE in an update ("後日…追加配信"), date
+not given.  Expect new exes (VAs move, as in 2026-08-09) + likely new voice data.  **Baseline, clean:**
+`cold:/gigavault/archive/2026-12-12-sotes-se-build-24635888/` (buildid 24635888, depot 1381771 manifest
+9161827208967243708; Steam depot files + appmanifest + unpacked exes + `SHA256SUMS`; README there).  cutestation's install
+and maximus's copy hash the same.  When the update lands: diff against it, re-run `tools/symgen.py` / the edition detect,
+check the voice paths (`sotesx_s.dll` auto-JP, `core/bgmfix.c`, the voice table, OpenSummoners finding #191), then the `tools/win/` gate.
+
 ## 0.2.0 (released 2026-12-11): fresh and broken installs, boot screens
 
 A player's report (Windows 10, SE, the old voice patch there before): no mods after the install, an ImGui assertion box at
