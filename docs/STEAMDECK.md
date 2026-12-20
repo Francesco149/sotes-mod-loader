@@ -8,7 +8,8 @@ owner's Deck (LCD, SteamOS 3.9.5, Proton 11.0-3 for the SE, Proton Experimental 
 ## Part 1 additions (beyond Recettear's)
 - `tools/deck/deck launch 1381770 --option N --exe sotes_en.exe`: the SE always shows Steam's chooser (row 0 Japanese
   Version = `sotes.exe`, row 1 English Version = `sotes_en.exe`); `--option` answers it and keeps "Ask me each time".
-  `launch 203510 --exe sotes.exe` (no chooser).  `stop --game sotes` / `stop --game "Fortune Summoners" --appid 203510`.
+  `launch 203510 --exe sotes.exe` (no chooser).  With a default
+  stored (`DefaultLaunchOption` in `localconfig.vdf`, seen 2026-12-20) there is no chooser and `--option` does nothing: check which exe runs.  `stop --game sotes` / `stop --game "Fortune Summoners" --appid 203510`.
 - A window that isn't gamescope's focus can be captured with `ffmpeg -f x11grab -window_id 0x… -i :1 -frames:v 1`
   (the game's Xwayland is `:1`; `xwininfo -root -tree` lists the windows; no xwd on SteamOS).  `deck shot` = the
   focused app only.

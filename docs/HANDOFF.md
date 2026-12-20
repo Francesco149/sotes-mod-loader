@@ -15,14 +15,26 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
-## Next SE update: DX event voices (announced 2026-12-12) — baseline is backed up
+## 0.2.1 (2026-12-20, NOT released yet): Steam SE build 27429345, the Japanese event voices
 
-Lizsoft (@LIZSOFT_MEL, 2026-12-12): the DX edition's event voices will come to SE in an update ("後日…追加配信"), date
-not given.  Expect new exes (VAs move, as in 2026-08-09) + likely new voice data.  **Baseline, clean:**
-`cold:/gigavault/archive/2026-12-12-sotes-se-build-24635888/` (buildid 24635888, depot 1381771 manifest
-9161827208967243708; Steam depot files + appmanifest + unpacked exes + `SHA256SUMS`; README there).  cutestation's install
-and maximus's copy hash the same.  When the update lands: diff against it, re-run `tools/symgen.py` / the edition detect,
-check the voice paths (`sotesx_s.dll` auto-JP, `core/bgmfix.c`, the voice table, OpenSummoners finding #191), then the `tools/win/` gate.
+**0.2.0 and older do nothing on this build**: new PE timestamps → `edition(header)=unknown`, executor not armed, 0 mods (the game
+itself runs).  What the update changed: OpenSummoners `docs/findings/game-editions-and-voice.md` (light recompile, all VAs moved, no
+struct offset; Steam's `sotesx_s.dll` = the 2009 file).  0.2.1 = the symbol / bank / item tables on the new exes, no logic change.
+Build 24635888 is no longer recognised (Steam updates everyone).
+- **Next build, the recipe:** unpack → IDA export under a build-id tag → `tools/rebase_build.py OLD NEW OLD_EXE NEW_EXE --manual EDITION
+  --va … --report` → new rows in `symgen_manual.tsv`, LAYOUT in `banksites.py` / `itemsites.py`, the VAs in `tests/voice_dialogue.sh` and
+  the wardrobe mod's `STAND` → `symgen.py`, then `charcodes.py` / `banksites.py` / `itemsites.py` → the gate.  About 40 min, 10 of them IDA.
+  SE EN's host symbols (flip, g_world, …) are in `symgen_manual.tsv` now: rhost's row is still on 24635888 (`symgen` prints the conflicts).
+- **Voice:** "Additional Voices" (combat) is off by default now, so `voice.lua` sees 0 deluxe rows and the registrar bug isn't reached; with
+  it on the bug is still there and the fix still works (58/58 + 206/206; `voice=0` → 0/58).  Dialogue voices play by default.
+- **Gate (the same DLL):** wine EN + JP: voice (4 modes, on the same addresses), voice_dialogue, options, continue, roster, world, actors,
+  banks, warp, items PASS.  cutestation, the real Steam exes, EN + JP: edition, 7 mods, voice wait 62 / 53 ms, save loads, actors PASS.
+  Deck EN (Game Mode): the same, wait 872 ms.  Deck JP not run.  `sandbox.lua` fails 3 `items.give` checks with the maximus Steam saves,
+  also on 0.2.0 + the old build (the give of Bronze Sword is refused): the test or that save, not the build.
+- **Installed:** cutestation's Steam install and the Deck run 0.2.1 (old DLL: `C:\sml-win\backup\pre-27429345\`, `version.dll.v0.2.0`).
+- **Owed:** release 0.2.1 + wardrobe 0.3.1 (its preview's clip addresses; 0.3.0 reads the wrong ones on EN).  The registry's
+  unreleased `ennse_voice` entry has no purpose any more.
+- Backups: cold `archive/2026-12-12-sotes-se-build-24635888/`, `archive/2026-12-20-sotes-se-build-27429345/`.
 
 ## 0.2.0 (released 2026-12-11): fresh and broken installs, boot screens
 

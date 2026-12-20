@@ -178,6 +178,10 @@ interactive task **`sml-win-launch`** (`install-task.ps1`; NOT `oss-rhost-runner
 SteamStub restart through Steam, which starts the app's EN exe — put `steam_appid.txt` (1381770) in the dir for the run.
 Restore `version.dll`, remove `oss_loader.cfg` + `steam_appid.txt` after.
 
+2026-12-20 (Steam build 27429345, 0.2.1): voice / actors PASS on both; `roster` / `world` only miss their 640-wide viewport check when the
+install runs widescreen.  No `oss_loader.cfg` needed: line 3 of `launch.txt` = the dev-server port.  Before launching there: desk idle, nothing
+playing, output muted, restored after.
+
 2026-11-24: voice PASS (EN 58/58 wait 40–50 ms, JP 58/58 43 ms, EN voice=0 0/58); roster / world / sandbox / actors PASS
 on both (Steam save: Lv15 party, area 410210).
 
