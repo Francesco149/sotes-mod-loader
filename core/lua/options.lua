@@ -32,8 +32,12 @@
 --     non-live rows are set on Save and Exit (only when changed); live rows on each pick (a preview) and set back to
 --     their value at opening when the page is left without saving, then on_cancel.  Back (Esc / C) on a page saves,
 --     as retail's own pages do.
---   ui.native.status() -> {armed, why, pages, open}
-local hook, mem, sym, log, ui, edition = ...
+--   ui.native.status() -> {armed, why, pages, open, notice}
+--
+-- Restart notice (2026-12-20, always on): the sounds are registered once at boot, so Sound Settings → Select Combat Voice
+-- (option 21: 0 additional, 1 original) changes nothing until the next start, and the game doesn't say so.  While the picked
+-- set differs from the LOADED one, its help line and, back in the Options list, Sound Settings' help line say to restart.
+local hook, mem, sym, log, ui, edition, game = ...
 local ffi = require('ffi')
 
 local ID0, IDMAX = 120, 239          -- our option ids (settings records past retail's 115)
@@ -151,6 +155,27 @@ local function refresh_enabled(p)
   end
 end
 
+-- ── the restart notice ──────────────────────────────────────────────────────────
+local SOUND_PAGE, OPT_COMBAT_VOICE = 42, 21
+local NOTICE = {   -- ense-jp: Shift-JIS
+  ['ense-en'] = { row = 'Restart the game to use this voice-set in combat.',
+                  list = 'Restart the game to use the combat voices you selected.' },
+  ['ense-jp'] = { row = '\137\185\144\186\130\204\149\207\141\088\130\205\129\065\131\081\129\091\131\128\130\240\141\196\139\078\147\174\130\183\130\233\130\198\148\189\137\102\130\179\130\234\130\220\130\183\129\066',     -- 音声の変更は、ゲームを再起動すると反映されます。
+                  list = '\144\237\147\172\137\185\144\186\130\204\149\207\141\088\130\240\148\189\137\102\130\183\130\233\130\201\130\205\129\065\131\081\129\091\131\128\130\240\141\196\139\078\147\174\130\181\130\196\130\173\130\190\130\179\130\162\129\066' }, -- 戦闘音声の変更を反映するには、ゲームを再起動してください。
+}
+-- the set in field `off` isn't the one the game loaded at boot.  On the page = +12, the edited value; in the list = +8, the
+-- applied one: +12 is only filled from the config when a page opens (it holds the default until then).
+local function voice_pending(off)
+  local ok, v = pcall(function() return game.voice.status() end)
+  if not ok or not v or (v.bank or 0) == 0 or (v.deluxe or 0) == 0 or not rec(OPT_COMBAT_VOICE) then return false end
+  return (rget(OPT_COMBAT_VOICE, off) == 0) ~= ((v.deluxe_ok or 0) > 0)
+end
+local function notice(where)
+  local t = NOTICE[edition()]
+  st.notice = t and voice_pending(where == 'row' and 12 or 8) and where or nil
+  return st.notice and t[where]
+end
+
 -- ── hooks ───────────────────────────────────────────────────────────────────────
 local H = {}
 function H.list_title_pre() st.title_build = true end
@@ -225,7 +250,9 @@ function H.text_set_pre(ctx)                 -- the Options list's help line for
   if st.last_list == 0 or st.last_list ~= st.opts_list then return end
   local id = selected(st.opts_list)
   local p = id and st.by_entry[id]
-  if p then ctx.args[2] = cstr(call_text(p.entry_help) or '') end
+  if p then ctx.args[2] = cstr(call_text(p.entry_help) or ''); return end
+  local n = id == SOUND_PAGE and notice('list')
+  if n then ctx.args[2] = cstr(n) end
 end
 
 function H.runner_pre(ctx) st.last_list = addr(ctx.args[2]) end
@@ -240,6 +267,7 @@ function H.runner_post(ctx)
 end
 
 function H.page_pre(ctx)
+  ctx.sound = ctx.args[2] == SOUND_PAGE
   local pd = st.pending
   if not (pd and ctx.args[2] == GFX_PAGE) then return end
   st.pending = nil
@@ -253,6 +281,7 @@ function H.page_pre(ctx)
   ctx.ours = true
 end
 function H.page_post(ctx)
+  if ctx.sound then st.last_list = st.opts_list end   -- as below: the list's help line comes before its next runner frame
   if not ctx.ours then return end
   local p = st.active
   st.active = nil
@@ -293,6 +322,11 @@ function H.choices_pre(ctx)
   ctx.blocked, ctx.ret = true, #r.labels
 end
 function H.help_pre(ctx)
+  if ctx.args[1] == OPT_COMBAT_VOICE then
+    local n = notice('row')
+    if n then ffi.copy(ctx.args[2], n); ctx.blocked, ctx.ret = true, ctx.args[2] end
+    return
+  end
   local r = ours(ctx.args[1]); if not r then return end
   local h = call_text(r.help, rget(r.id, 12) + 1) or ''
   ffi.copy(ctx.args[2], h); ctx.blocked, ctx.ret = true, ctx.args[2]
@@ -407,6 +441,8 @@ function native.status()
   end
   return { armed = st.armed, why = st.why, pages = #st.pages, open = open, settings = st.arr, cursor = cur,
            popup = st.choosing == true, popup_rect = st.choosing == true and st.popup_rect or nil, ready = ready,
-           popup_row = st.choosing == true and st.popup_row and st.popup_row.label or nil, popup_cursor = pc }
+           popup_row = st.choosing == true and st.popup_row and st.popup_row.label or nil, popup_cursor = pc,
+           notice = st.notice }
 end
 ui.native = native
+return install

@@ -15,6 +15,21 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## 0.2.2 (released 2026-12-20): restart notice, coroutines + hooks
+
+- **Restart notice** (`core/lua/options.lua`, no mod needed): the sounds are registered once at boot, so Select Combat Voice does nothing
+  until the next start and the game doesn't say so.  Its help line, and Sound Settings' in the Options list, say to restart while the
+  set differs from the loaded one (`voice.status().deluxe_ok`).  Trap: an option's +12 (edited) holds the DEFAULT until a page opens;
+  +8 is the applied value.  The options hooks now arm at the first frame, without a mod page.  `tests/voice_notice.sh`.
+- **A yielded coroutine got the next hooked engine function on its stack** (all versions with typed hooks): LuaJIT enters a callback on
+  `cts->L`, the thread that last used the FFI.  `coroutine.resume` / `.wrap` now hand it back (`coroutine_ffi_init`, lua_host.c).  Seen as
+  nav's overlay gone with "cannot resume running coroutine" when a menu opened while the world map was being painted.
+  `tests/coroutine_ffi.sh`: 80 errors → 0.
+- nav 0.1.1: the overlay hides while the world doesn't tick (menus).  **Open:** nav draws nothing on the 2012 edition (0.1.0 too).
+- **Open:** `tests/testroom.sh` fails at talk 1 ("no event"), on 0.2.1 as well; scripted scenes themselves work (`script.run` with a narrate
+  + a say, EN + JP).
+- `sml shot` = the game's back buffer, without what mods draw: `--cfg ddraw_takeover=1` + `sml shot --x` shows it.
+
 ## 0.2.1 (released 2026-12-20): Steam SE build 27429345, the Japanese event voices
 
 **0.2.0 and older do nothing on this build**: new PE timestamps → `edition(header)=unknown`, executor not armed, 0 mods (the game
