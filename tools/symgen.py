@@ -31,8 +31,8 @@ IDA = os.environ.get("OSS_IDA_LOCAL", "/mnt/ephemeral/opensummoners/decompiled-i
 CACHE = os.environ.get("SML_CACHE", "/mnt/ephemeral/sotes-mod-loader/cache")
 EXES = {
     "enold": "/mnt/ephemeral/opensummoners/game/enold/sotes.unpacked.exe",
-    "ense-en": "/mnt/ephemeral/opensummoners/game/ense/sotes_en.unpacked.exe",
-    "ense-jp": "/mnt/ephemeral/opensummoners/game/ense/sotes.unpacked.exe",
+    "ense-en": "/mnt/ephemeral/opensummoners/game/ense-27429345/sotes_en.unpacked.exe",
+    "ense-jp": "/mnt/ephemeral/opensummoners/game/ense-27429345/sotes.unpacked.exe",
 }
 HASH_LEN = 16
 
@@ -85,7 +85,9 @@ def load_funcs(ed):
 def run_crosswalk(oss):
     os.makedirs(CACHE, exist_ok=True)
     for a, b in (("enold", "ense-en"), ("ense-en", "ense-jp")):
-        if not os.path.exists(os.path.join(CACHE, f"crosswalk_data_{a}_{b}.tsv")):
+        out = os.path.join(CACHE, f"crosswalk_data_{a}_{b}.tsv")
+        src = max(os.path.getmtime(os.path.join(IDA, e, "fingerprints.jsonl")) for e in (a, b))
+        if not os.path.exists(out) or os.path.getmtime(out) < src:        # a new export (a new Steam build) = a new map
             subprocess.run([sys.executable, os.path.join(oss, "tools/ida/crosswalk.py"), a, b, "--out", CACHE],
                            check=True, stdout=subprocess.DEVNULL)
 

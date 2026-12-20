@@ -38,7 +38,7 @@ EDS = ("enold", "ense-en", "ense-jp")
 # kind foe_drops spawns for an item (pickup_spawn's first arg)
 LAYOUT = {
     "enold": (0x6c0cd0, 736, 50, 100162),
-    "ense-en": (0x6a6210, 940, 56, 100168),
+    "ense-en": (0x6a7210, 940, 56, 100168),
     "ense-jp": (0x6a4210, 940, 60, 100168),
 }
 MD = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)

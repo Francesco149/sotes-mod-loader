@@ -8,9 +8,9 @@ R=$1; WANT=${2:-voices}; SML="$(dirname "$0")/../tools/sml"
 L() { "$SML" lua "$R" "$1"; }
 fail() { echo "FAIL  voice_dialogue.sh  $*"; exit 1; }
 for i in $(seq 60); do [ "$(L 'return mod.frame() > 60' 2>/dev/null)" = true ] && break; sleep 1; done
-# the message window's clip player (thiscall voice manager; bank, clip id, volume): SE-EN 0x438510 / SE-JP 0x4384d0
+# the message window's clip player (thiscall voice manager; bank, clip id, volume): SE-EN 0x438520 / SE-JP 0x437e80
 L 'local r = mod.mem.read_u32
-local va = ({ ["ense-en"] = 0x438510, ["ense-jp"] = 0x4384d0 })[mod.edition]
+local va = ({ ["ense-en"] = 0x438520, ["ense-jp"] = 0x437e80 })[mod.edition]
 _G.vd = { n = 0, ids = {}, bank = mod.game.voice.status().bank or 0 }
 _G.vd.h = mod.hook.entry(mod.mem.reloc(va), function(c)
   if _G.vd.bank ~= 0 and r(c.esp + 4) == _G.vd.bank then _G.vd.n = _G.vd.n + 1; _G.vd.ids[#_G.vd.ids + 1] = r(c.esp + 8) end

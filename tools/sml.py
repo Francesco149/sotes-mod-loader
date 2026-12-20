@@ -36,11 +36,12 @@ RUNS = os.path.join(HOME, "runs")
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MODS_REPO = os.environ.get("SML_MODS", os.path.join(os.path.dirname(ROOT), "sotes-mods"))
 GAME = "/mnt/ephemeral/opensummoners/game"
+ENSE = os.environ.get("SML_ENSE_DIR", f"{GAME}/ense-27429345")     # the SE build: one folder per Steam build id
 STEAM_USER = "/mnt/ephemeral/Steam/steamapps/common/sotes/user"
 EDITIONS = {
     "enold": {"dir": f"{GAME}/enold", "exe": "sotes.unpacked.exe", "as": "sotes.exe"},
-    "ense-en": {"dir": f"{GAME}/ense", "exe": "sotes_en.unpacked.exe", "as": "sotes_en.exe"},
-    "ense-jp": {"dir": f"{GAME}/ense", "exe": "sotes.unpacked.exe", "as": "sotes.exe"},
+    "ense-en": {"dir": ENSE, "exe": "sotes_en.unpacked.exe", "as": "sotes_en.exe"},
+    "ense-jp": {"dir": ENSE, "exe": "sotes.unpacked.exe", "as": "sotes.exe"},
 }
 ASSETS = ["lizsoft.spl", "_sotes2.ini", "sotesd.dll", "sotesd_en.dll", "sotesp.dll", "sotesw.dll",
           "sotesx_d2.dll", "sotesx_d3.dll", "sotesx_s.dll"]

@@ -37,8 +37,8 @@ OUT = os.path.join(ROOT, "core", "gen", "sotes_banksites.c")
 EDS = ("enold", "ense-en", "ense-jp")
 LAYOUT = {   # g_sys, slots offset, descriptors offset
     "enold": (0x8a6b60, 0xaac, 0x18e0),
-    "ense-en": (0x92af08, 0xb08, 0x197c),
-    "ense-jp": (0x926078, 0xb04, 0x1988),
+    "ense-en": (0x92c098, 0xb08, 0x197c),
+    "ense-jp": (0x926218, 0xb04, 0x1988),
 }
 MD = capstone.Cs(capstone.CS_ARCH_X86, capstone.CS_MODE_32)
 MD.detail = True

@@ -3,62 +3,62 @@
 # chosen action (28 = Continue), the save list returns 12 with (kind, slot, quest) out-params, the list's
 # per-frame runner returns 11 back / 12 confirm / 13 again.  SE runs one of two title menus (a flag picks).
 title_menu        func enold    0x56aea0
-title_menu        func ense-en  0x584b50
-title_menu        func ense-jp  0x582ef0
-title_menu_se     func ense-en  0x582cd0
-title_menu_se     func ense-jp  0x5811f0
+title_menu        func ense-en  0x584b60
+title_menu        func ense-jp  0x582c60
+title_menu_se     func ense-en  0x582ce0
+title_menu_se     func ense-jp  0x581010
 save_list         func enold    0x56a670
-save_list         func ense-en  0x585d80
-save_list         func ense-jp  0x584100
+save_list         func ense-en  0x585d90
+save_list         func ense-jp  0x583e70
 menu_runner       func enold    0x565d10
-menu_runner       func ense-en  0x586590
-menu_runner       func ense-jp  0x584910
+menu_runner       func ense-en  0x5865a0
+menu_runner       func ense-jp  0x584680
 # Sandbox ops (2026-11-24).  room_item_add (thiscall room, id, u16 *idx, count, u8 flag, dry; ret 0x14): SE = the
 # call inside item_give (0x404a70 / 0x404ac0 +0x266) — SE caps items per category (+0x2ac >= 900 / +0x78 5..8).
 # item_table = the static item-definition table (enold 736 B / SE 940 B per record, +0 id, +4 name, 0-id ends);
 # SE item_def also searches item_table_ext (a pointer to 0x200 more records).
 room_item_add     func enold    0x415e20
 room_item_add     func ense-en  0x404db0
-room_item_add     func ense-jp  0x404e00
+room_item_add     func ense-jp  0x404e90
 item_table        data enold    0x6c0cd0
-item_table        data ense-en  0x6a6210
+item_table        data ense-en  0x6a7210
 item_table        data ense-jp  0x6a4210
-item_table_ext    data ense-en  0x92b210
-item_table_ext    data ense-jp  0x926380
+item_table_ext    data ense-en  0x92c3a0
+item_table_ext    data ense-jp  0x926520
 # map_module = the HMODULE load_room reads map data from (FindResourceA(mod, room record +0xc, "DATA"); 0 = the exe;
 # the area table's +4 after its count overrides it).  load_room 0x586b9c / SE 0x5ad169 / JP 0x5aae39.
 map_module        data enold    0x8a6e7c
-map_module        data ense-en  0x92b230
-map_module        data ense-jp  0x9263a0
+map_module        data ense-en  0x92c3c0
+map_module        data ense-jp  0x926540
 # stat_table = the character base-stat table (port: base_stat_table.h, DAT_0067ac58): 0xdc-byte rows {+0 code, +4
 # level, +8 hp, +0xc mp, ..., +0x3a display name (the edition's encoding: Japanese on ense-jp), +0x8a English name},
 # 0-code row ends; row 0 = {1, 1}.  Found by the names ("Org Archer" row = code 51110); 30 .text references each edition.
 stat_table        data enold    0x67ac58
-stat_table        data ense-en  0x65e3a8
+stat_table        data ense-en  0x65f3a8
 stat_table        data ense-jp  0x65c3a8
 # Boot sound-def registrar (stdcall zdd, group, settings; port al_57b280).  SE: with the voice bank loaded it skips
 # deluxe_id == 0 rows (core/voice.c patches that je, found by pattern inside this function).
 sound_registrar   func enold    0x57b280
-sound_registrar   func ense-en  0x59b3b0
-sound_registrar   func ense-jp  0x599ab0
+sound_registrar   func ense-en  0x59b3c0
+sound_registrar   func ense-jp  0x599620
 # script_end (2026-11-25): the crosswalk's SE pick (0x4981c0 / 0x498100) is a different function (a story-flag lookup
 # on this +0x40ac) — calling it as script_end faulted.  The real one = enold's prologue (51 53 55 56 8b 31 89 4c 24 0c
 # 8b 0d .. 33 db 57 3b cb 74 .. 53 6a 32 53 e8), unique per edition.
-script_end        func ense-en  0x497bd0
-script_end        func ense-jp  0x497b10
+script_end        func ense-en  0x497be0
+script_end        func ense-jp  0x497b90
 # g_sys = the engine's system object (sound pools at +0x364, the UI windows): the `this` of every sfx_play call
 # (mov ecx, imm32; call sfx_play — 34 / 42 / 41 sites, one constant each edition).  2026-11-25.
 g_sys             data enold    0x8a6b60
-g_sys             data ense-en  0x92af08
-g_sys             data ense-jp  0x926078
+g_sys             data ense-en  0x92c098
+g_sys             data ense-jp  0x926218
 # ts_40fe00 (the input latch reset after an event; SE 0x40bee0): JP's crosswalk had none — JP book_read 0x40ba60
 # calls it first (same prologue as SE's, sys field offsets shifted +0x120).
-ts_40fe00         func ense-jp  0x40bf30
+ts_40fe00         func ense-jp  0x40bfc0
 # Items (api 1.12).  item_use (thiscall room, pslot, u16 record, char *msg, u16 *lines, 0, dry): SE's use of an
 # inventory record on a member (the quick-use / auto-heal path calls it; dry = 1 only asks "would it do anything").
 # enold's 0x5b1f10 is the same step with another convention (fastcall) — not bound.
-item_use          func ense-en  0x5da1f0
-item_use          func ense-jp  0x5d7e90
+item_use          func ense-en  0x5da7b0
+item_use          func ense-jp  0x5d81c0
 # Items (api 1.13).  item_take (thiscall o, id, n; o +8 = the room — the event runner's): the story scripts' "take
 # item" op.  id 1 / 2 / 3 = n copper / silver / gold off the purse; else ONE inventory record of `id` goes — the
 # unstored one with the smallest count (+8), the records after it move down 16 B, room +0x4010 count - 1, +0x4070 = 0,
@@ -66,82 +66,110 @@ item_use          func ense-jp  0x5d7e90
 # fields equal), JP sub_403a30 (crosswalk bytes).
 item_take         func enold    0x406500
 item_take         func ense-en  0x4039e0
-item_take         func ense-jp  0x403a30
+item_take         func ense-jp  0x403ac0
 # Options pages (api 1.14, core/lua/options.lua; 2026-11-28).  The Options list (title; in-game it is the system menu's
 # case 23 via ui_win_list), the options page (41 = Graphics "Options: Screen Settings"), the page's per-id label / value /
 # choices / help (stdcall), the settings table object pointer (sys +0x330 EN / +0x32c JP) and its set / commit, the
 # generic window / list primitives, and the "Options" title string (pointer compared, both lists use it).
-opt_list_title    func ense-en  0x58b0d0
-opt_list_title    func ense-jp  0x589420
-opt_page          func ense-en  0x587500
-opt_page          func ense-jp  0x585880
-opt_value         func ense-en  0x589fa0
-opt_value         func ense-jp  0x5882f0
-opt_label         func ense-en  0x5889a0
-opt_label         func ense-jp  0x586cf0
-opt_choices       func ense-en  0x589470
-opt_choices       func ense-jp  0x5877c0
-opt_help          func ense-en  0x589d20
-opt_help          func ense-jp  0x588070
-opt_commit        func ense-en  0x5886e0
-opt_commit        func ense-jp  0x586a30
-opt_set           func ense-en  0x588690
-opt_set           func ense-jp  0x5869e0
-ui_win_new        func ense-en  0x5e59a0
-ui_win_new        func ense-jp  0x5e3540
-ui_list_new       func ense-en  0x5e6660
-ui_list_new       func ense-jp  0x5e41d0
+opt_list_title    func ense-en  0x58b0e0
+opt_list_title    func ense-jp  0x5893f0
+opt_page          func ense-en  0x587510
+opt_page          func ense-jp  0x585700
+opt_value         func ense-en  0x589fb0
+opt_value         func ense-jp  0x5882c0
+opt_label         func ense-en  0x5889b0
+opt_label         func ense-jp  0x586bc0
+opt_choices       func ense-en  0x589480
+opt_choices       func ense-jp  0x587790
+opt_help          func ense-en  0x589d30
+opt_help          func ense-jp  0x588040
+opt_commit        func ense-en  0x5886f0
+opt_commit        func ense-jp  0x5868b0
+opt_set           func ense-en  0x5886a0
+opt_set           func ense-jp  0x586860
+ui_win_new        func ense-en  0x5e5f60
+ui_win_new        func ense-jp  0x5e3850
+ui_list_new       func ense-en  0x5e6c20
+ui_list_new       func ense-jp  0x5e4500
 ui_win_list       func ense-en  0x40cf90
-ui_win_list       func ense-jp  0x40d050
+ui_win_list       func ense-jp  0x40d0e0
 ui_win_title      func ense-en  0x414a90
-ui_win_title      func ense-jp  0x414a80
-ui_list_add       func ense-en  0x5e8930
-ui_list_add       func ense-jp  0x5e64c0
-ui_list_text      func ense-en  0x5e8d20
-ui_list_text      func ense-jp  0x5e68d0
-ui_text_set       func ense-en  0x5e8610
-ui_text_set       func ense-jp  0x5e6180
-opt_settings      data ense-en  0x92b238
-opt_settings      data ense-jp  0x9263a4
-opt_title_str     data ense-en  0x923f30
-opt_title_str     data ense-jp  0x91eec0
+ui_win_title      func ense-jp  0x414b10
+ui_list_add       func ense-en  0x5e8ef0
+ui_list_add       func ense-jp  0x5e67f0
+ui_list_text      func ense-en  0x5e92e0
+ui_list_text      func ense-jp  0x5e6c00
+ui_text_set       func ense-en  0x5e8bd0
+ui_text_set       func ense-jp  0x5e64b0
+opt_settings      data ense-en  0x92c3c8
+opt_settings      data ense-jp  0x926544
+opt_title_str     data ense-en  0x924f78
+opt_title_str     data ense-jp  0x91eebc
 # Graphics layer (gfx.c, api 1.14; 2026-11-28).  The room frame render's world passes and HUD (SE sub_488E80 =
 # rd_48c150): parallax backdrop (thiscall bg, dst, view*: 8 sky strips + 2 x 9 layer strips of 80 px), the
 # draw-pool flush (thiscall view, dst), the two HUD calls (thiscall hud, dst, a; thiscall hud, dst, view*),
 # the top letterbox (stdcall dst, h, 1).
 gfx_parallax      func enold    0x490cd0
-gfx_parallax      func ense-en  0x48b860
-gfx_parallax      func ense-jp  0x48b7a0
+gfx_parallax      func ense-en  0x48b870
+gfx_parallax      func ense-jp  0x48b820
 gfx_pool_flush    func enold    0x48eac0
-gfx_pool_flush    func ense-en  0x489650
-gfx_pool_flush    func ense-jp  0x489590
-gfx_hud_team      func ense-en  0x48f9a0
-gfx_hud_team      func ense-jp  0x48f8e0
-gfx_hud_extra     func ense-en  0x48f190
-gfx_hud_extra     func ense-jp  0x48f0d0
+gfx_pool_flush    func ense-en  0x489660
+gfx_pool_flush    func ense-jp  0x489610
+gfx_hud_team      func ense-en  0x48f9b0
+gfx_hud_team      func ense-jp  0x48f960
+gfx_hud_extra     func ense-en  0x48f1a0
+gfx_hud_extra     func ense-jp  0x48f150
 # the team HUD's sprite at an entity (thiscall entity, dst, u16 body, view, alpha, u16 frame): the PLAYER label
-gfx_world_mark    func ense-en  0x491210
-gfx_world_mark    func ense-jp  0x491150
+gfx_world_mark    func ense-en  0x491220
+gfx_world_mark    func ense-jp  0x4911d0
 # the camera target, clamped to the map (thiscall view, x, y, far-boost, cap): the room loop's follow
 cam_set_target    func enold    0x43d470
-cam_set_target    func ense-en  0x4386f0
-cam_set_target    func ense-jp  0x438690
-gfx_bars_top      func ense-en  0x493f30
-gfx_bars_top      func ense-jp  0x493e70
+cam_set_target    func ense-en  0x438700
+cam_set_target    func ense-jp  0x438b40
+gfx_bars_top      func ense-en  0x493f40
+gfx_bars_top      func ense-jp  0x493ef0
 # the frame render's one-shot scene re-render into its cached 640x480 picture (menus' backdrop): thiscall (frame, dst)
-gfx_scene_snapshot func ense-en 0x493fe0
-gfx_scene_snapshot func ense-jp 0x493f20
+gfx_scene_snapshot func ense-en 0x493ff0
+gfx_scene_snapshot func ense-jp 0x493fa0
 # the Options page's value chooser (thiscall menu, id): a row's pop-up list, open while it runs
-opt_choose        func ense-en  0x588cd0
-opt_choose        func ense-jp  0x587020
+opt_choose        func ense-en  0x588ce0
+opt_choose        func ense-jp  0x586ef0
 # the map's tile layer → draw pool (SE frame render + scene snapshot call it; view arg): starts one column left of the
 # camera and walks vp_w/3200 + 2 columns (`lea edx, [edx+eax+2]`) — a view not a multiple of 32 px misses the last one
 # (gfx.c raises it to + 3).  2026-11-28.
 gfx_map_tiles     func enold    0x490f30
-gfx_map_tiles     func ense-en  0x48bac0
-gfx_map_tiles     func ense-jp  0x48ba00
+gfx_map_tiles     func ense-en  0x48bad0
+gfx_map_tiles     func ense-jp  0x48ba80
 # the save list's plausibility check (thiscall loaded-save, a2, a3 -> 1 ok): rebuilds the party from the save and, while
 # story progress (flag 100100101) <= 500, refuses gear bonuses > 10 (atk / def / spi / res), HP / MP > 200, base stats
 # > 50 -> "This data cannot be loaded."  Called on every Continue (save_list 0x585d80).  2026-11-28.
-save_plausible    func ense-en  0x57f0b0
-save_plausible    func ense-jp  0x57d3e0
+save_plausible    func ense-en  0x57f0c0
+save_plausible    func ense-jp  0x57cfc0
+# Build 27429345 (2026-12-20): the enold crosswalk lost or mismatched these on the new exes; pinned from the direct
+# old-build -> new-build map (tools/rebase_build.py), where each is byte-identical.
+hud_party_anim_update func ense-en 0x4957e0
+hud_party_anim_update func ense-jp 0x495790
+pd_blend_commit   func ense-en  0x5e9990
+pd_blend_commit   func ense-jp  0x5e72b0
+menu_list_latch   func ense-jp  0x548ec0
+menu_list_nav     func ense-jp  0x4a1560
+sys_balloon_style func ense-jp  0x438010
+sys_box_style     func ense-jp  0x437fb0
+# The host symbols, SE EN (they came from rhost's EDITIONS row, which is still on build 24635888); JP follows by crosswalk.
+flip              func ense-en  0x5e1aa0
+camera_follow_step func ense-en  0x438770
+crt_srand         func ense-en  0x5ef729
+rand_draw         func ense-en  0x5ef733
+game_wndproc      func ense-en  0x5d9b60
+launcher_dlgproc  func ense-en  0x4015a0
+g_rand_seed       data ense-en  0x928490
+g_app_state       data ense-en  0x92f17c
+g_app_active      data ense-en  0x92eb40
+g_launcher_ok     data ense-en  0x92f058
+g_cfg_screen      data ense-en  0x92f160
+g_cfg_sound       data ense-en  0x92f164
+g_zdd             data ense-en  0x92e9e0
+g_hwnd            data ense-en  0x92ea00
+g_world           data ense-en  0x92f168
+menu_list_latch   func ense-en  0x54e380
+menu_list_nav     func ense-en  0x54b6e0

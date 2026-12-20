@@ -15,7 +15,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 MODS_REPO="${MODS_REPO:-$ROOT/../sotes-mods}"
 MODS="${MODS:-trainer dashboard testroom recettear display wardrobe}"
 UNPACKED="${UNPACKED:-1}"
-UNPACKED_EXE="${UNPACKED_EXE:-/mnt/ephemeral/opensummoners/game/ense/sotes_en.unpacked.exe}"
+UNPACKED_EXE="${UNPACKED_EXE:-/mnt/ephemeral/opensummoners/game/ense-27429345/sotes_en.unpacked.exe}"
 exec 9>"${XDG_RUNTIME_DIR:-/tmp}/sotes-deploy-modded.lock"
 flock 9
 
