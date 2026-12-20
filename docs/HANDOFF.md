@@ -26,7 +26,8 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
   nav's overlay gone with "cannot resume running coroutine" when a menu opened while the world map was being painted.
   `tests/coroutine_ffi.sh`: 80 errors → 0.
 - nav 0.1.1: the overlay hides while the world doesn't tick (menus).  **Open:** nav draws nothing on the 2012 edition (0.1.0 too).
-- **Open:** `tests/testroom.sh` fails at talk 1 ("no event"), on 0.2.1 as well; scripted scenes themselves work (`script.run` with a narrate
+- `tests/testroom.sh` fails at talk 1 ("no event"), on 0.2.1 as well: the TEST is stale, the Test Room works by hand (USER
+  2026-12-20); fix the test before relying on it.  Scripted scenes work (`script.run` with a narrate
   + a say, EN + JP).
 - `sml shot` = the game's back buffer, without what mods draw: `--cfg ddraw_takeover=1` + `sml shot --x` shows it.
 
