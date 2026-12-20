@@ -55,6 +55,6 @@ Recettear loader's launcher (`core/src/steam.rs`, `core/src/bgm.rs`, `gui/src/{p
   Play the 2012 edition — each `steam steam://rungameid/<appid>`, then the launcher closes; Play stock (parks
   `version.dll` as `version.dll.oss-off` in every game folder; the next modded play restores it); Mods on / off
   (`oss.enabled.<id> = false` in `oss_mods.cfg`); Settings (`oss_loader.cfg`: display takeover, scaling
-  sharp / pixel / smooth, aspect, fps, vsync, bgmfix; Rebuild music); Update mods. Settings and mod switches are
+  sharp / pixel / smooth, aspect, fps, vsync, bgmfix; Rebuild music); Update (mods, loader, this launcher: `core/src/download.rs`, progress + Cancel). Settings and mod switches are
   written to every installed edition. Pad: evdev (`/dev/input/event*`), Steam's mirrored virtual pad de-duplicated.
   Log: `~/.local/share/sotes-mod-loader/launcher.log`.

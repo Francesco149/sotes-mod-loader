@@ -186,7 +186,7 @@ the library (Non-Steam).  Setup, per installed edition: `version.dll` + `realver
 `oss_loader.cfg` if missing, the default mods (SE: every registry mod but `autoload`; 2012: dashboard,
 trainer), a copy of itself + menu entry, the Steam shortcut (`shortcuts.vdf.oss-backup`; Steam reads it at start).
 Game Mode screen: Play English / Play Japanese (→ Steam's chooser) / Play the 2012 edition / Play stock / Mods / Settings
-(display, scaling, aspect, frame rate, vsync, music fix, renderer, rebuild music) / Update mods.  **Safe boot:** hold
+(display, scaling, aspect, frame rate, vsync, music fix, renderer, rebuild music) / Update (mods + loader + launcher).  **Safe boot:** hold
 L1 during the loading screen = no mods this run (built-ins stay: without bgmfix the game is unusable under Proton).
 
 Tested on the owner's Deck 2026-12-06: `--setup` over ssh on both editions (62 / 46 tracks found, mods from the
@@ -199,6 +199,11 @@ converted; all 7 mods load (dashboard display nav recettear testroom trainer war
 Recettear consent by D-pad + A, its setup behind the progress screen; "Turn this mod off" remembered; L1 caught at +1.4 s
 → no mods; a 16-mage fight holds 60 fps (GDI's own strokes: 15–26 fps).  The screens' serif face is Proton's stand-in for
 Segoe UI: the owner likes it, keep it.
+
+**0.2.3 on the Deck (2026-12-20, Game Mode):** Update = 16.9 MB in 5.8 s, longest frame 17 ms, Cancel leaves everything as it was;
+the launcher replaces itself and `exec`s the new one (same pid: Steam and gamescope keep it, focus stays); both editions
+got its loader; Play English → title with 7 mods.  An idle Deck shows a screensaver of old game screenshots in `deck shot`
+(focused app 769 = Steam): `deck key f24` ends it.
 
 ### Open / human queue
 1. With your hands on the Deck: the real controls in the SE (A / B / Y / X / RT / LT / Start…), nav's View / L3, the

@@ -134,6 +134,12 @@ Confirmed on the real EN-SE (2026-07-19): overlay up on the engine-thread ImGui 
 gameplay reached via autoload, F10 toggles, button clicks logged, keyboard still moved the character —
 no crash.
 
+## The launcher's Update — `tests/launcher_update.sh` (run it before a release)
+
+The Game Mode launcher on an Xvfb with a made-up home, old mods, an old loader and a slow local server: Cancel changes nothing;
+Update keeps drawing (longest frame from `launcher.log`), replaces mods + itself, restarts in the same process, refreshes the
+loader; a newer loader is kept.  Needs `build/dist/FortuneSummonersModLauncher`.  No game starts.
+
 ## A player's start — `tests/boot.sh` (run it before a release)
 
 Every other run writes a test `oss_loader.cfg` (`ui=0`, takeover off, 60 fps), so none of them sees what a new player gets:

@@ -7,6 +7,9 @@ one file, the loader DLL embedded; upload it as its own release asset so
 https://github.com/Francesco149/sotes-mod-loader/releases/latest/download/FortuneSummonersModLauncher works).
 
   tools/release.py [--no-build]
+  tools/release.py --registry         # AFTER the GitHub release is up: ../sotes-mods/registry.json `launcher` = this
+                                      # build/dist launcher (version, url, sha256).  Commit + push it there: that is what
+                                      # makes installed Linux / Deck launchers offer the update (docs/REGISTRY.md)
 
 Zip contents: sotes-launcher.exe (launcher/, 64-bit; installs the version.dll beside it), version.dll (core/, the
 loader), README.txt, LICENSES/.  No game files, no mods (the launcher installs those from the registry).
@@ -40,7 +43,8 @@ Update, or something is off
 Steam Deck / Linux (Steam + Proton)
   Download FortuneSummonersModLauncher (a separate file on the release page), double-click it in Desktop Mode,
   press "Install", return to Gaming Mode: "Fortune Summoners Mods" in your library plays
-  (English / Japanese / the 2012 edition / stock), switches mods and holds the settings.  It also makes the game's
+  (English / Japanese / the 2012 edition / stock), switches mods, holds the settings and updates everything
+  ("Update": the mods, the mod loader and itself; launchers before 0.2.3 can't: download this one once).  It also makes the game's
   music playable under Proton from your own game files.  Hold L1 during the loading screen for a run without mods.
 
 In game
@@ -67,11 +71,32 @@ def nix_path(var):
                           capture_output=True, text=True, check=True).stdout.strip().splitlines()[-1]
 
 
+def registry(ver):
+    """the registry's `launcher` row from the release's own asset: what players download must be what is pinned"""
+    sys.path.insert(0, os.path.join(ROOT, "..", "sotes-mods", "tools"))
+    from release_mod import dump
+    import json
+    b = open(os.path.join(ROOT, "build", "dist", "FortuneSummonersModLauncher"), "rb").read()
+    sha = hashlib.sha256(b).hexdigest()
+    rel = json.loads(subprocess.run(["gh", "release", "view", f"v{ver}", "--json", "assets"], cwd=ROOT, capture_output=True,
+                                    text=True, check=True).stdout)
+    asset = next(a for a in rel["assets"] if a["name"] == "FortuneSummonersModLauncher")
+    if asset["digest"] != "sha256:" + sha:
+        sys.exit(f"v{ver}'s FortuneSummonersModLauncher is not build/dist's: {asset['digest']} vs {sha}")
+    p = os.path.join(ROOT, "..", "sotes-mods", "registry.json")
+    reg = json.load(open(p, encoding="utf-8"))
+    reg["launcher"] = {"version": ver, "linux": {"url": asset["url"], "sha256": sha, "size": len(b)}}
+    open(p, "w", encoding="utf-8").write(dump(reg))
+    print(f"{os.path.normpath(p)}: launcher {ver} {sha[:12]} — commit + push it")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--no-build", action="store_true")
+    ap.add_argument("--no-build", action="store_true"); ap.add_argument("--registry", action="store_true")
     a = ap.parse_args()
     ver = re.search(r'OSS_ML_VERSION "([^"]+)"', open(os.path.join(ROOT, "core", "loader_internal.h")).read()).group(1)
+    if a.registry:
+        return registry(ver)
     if not a.no_build:
         sh("nix", "develop", "--command", "make", "-C", "core", "-j16")
         env = dict(os.environ, SML_EMBED_DLL=DLL)      # both carry the loader (Windows: run from inside the zip works too)
@@ -106,7 +131,7 @@ def main():
     if open(DLL, "rb").read() not in open(EXE, "rb").read():
         sys.exit("sotes-launcher.exe doesn't embed this build's version.dll (SML_EMBED_DLL)")
     print(f"{lin}: {os.path.getsize(lin) / 1e6:.1f} MB  sha256 {hashlib.sha256(open(lin, 'rb').read()).hexdigest()}")
-    print(f"release: gh release create v{ver} {z} {stable} {lin} -t 'SotES Mod Loader {ver}' -F NOTES.md --latest")
+    print(f"release: gh release create v{ver} {z} {stable} {lin} -t 'SotES Mod Loader {ver}' -F NOTES.md --latest, then tools/release.py --registry")
 
 
 if __name__ == "__main__":

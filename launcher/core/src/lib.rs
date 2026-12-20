@@ -20,6 +20,7 @@
 
 pub mod bgm;
 pub mod cfg;
+pub mod download;
 pub mod gamedir;
 pub mod install;
 pub mod launcher_cfg;

@@ -144,6 +144,54 @@ pub fn self_install() -> Result<PathBuf> {
     Ok(dst)
 }
 
+/// Put a newer launcher (a verified download) in the installed copy's place.  The running one keeps its old file.
+pub fn replace_installed(bytes: &[u8]) -> Result<()> {
+    use std::io::Write;
+    if !bytes.starts_with(b"\x7fELF") {
+        bail!("the download isn't a Linux program");
+    }
+    let dst = installed_exe();
+    let tmp = dst.with_extension("new");
+    let write = || -> Result<()> {
+        let mut f = std::fs::File::create(&tmp)?;
+        f.write_all(bytes)?;
+        f.sync_all()?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755))?;
+        }
+        std::fs::rename(&tmp, &dst)?;
+        Ok(())
+    };
+    write().map_err(|e| { let _ = std::fs::remove_file(&tmp); e }).with_context(|| format!("installing {}", dst.display()))
+}
+
+/// The variable that carries the update's result lines over [`restart`].
+pub const UPDATED_VAR: &str = "SML_UPDATED";
+
+/// Become the installed launcher: same process (Steam keeps tracking the shortcut), same arguments.  Returns only on failure.
+pub fn restart(updated: &str) -> anyhow::Error {
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::process::CommandExt;
+        // the old window's X / GL / pad handles must not live on in the new program (the window would stay, dead)
+        if let Ok(rd) = std::fs::read_dir("/proc/self/fd") {
+            for fd in rd.flatten().filter_map(|e| e.file_name().to_str().and_then(|s| s.parse::<i32>().ok())).filter(|fd| *fd > 2) {
+                // SAFETY: only sets a flag on a descriptor number; a closed one is an error we ignore
+                unsafe { libc::fcntl(fd, libc::F_SETFD, libc::FD_CLOEXEC) };
+            }
+        }
+        let e = std::process::Command::new(installed_exe()).args(std::env::args_os().skip(1)).env(UPDATED_VAR, updated).exec();
+        anyhow::Error::new(e).context("restarting the launcher")
+    }
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = updated;
+        anyhow::anyhow!("the launcher updates itself on Linux only")
+    }
+}
+
 /// The icon file (written once to the data dir) for shortcuts / menu entries.
 fn icon_path() -> Option<PathBuf> {
     let p = data_dir().join("icon.png");

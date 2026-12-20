@@ -15,6 +15,22 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## 0.2.3 (built, NOT released yet): Update covers the loader, with progress
+
+- **"Stuck at Starting the game" on the Deck after updating the mods** = the installed launcher was still 0.2.0: "Update mods" never
+  touched the launcher, and every Play put ITS loader back over the 0.2.2 in the game folder; 0.2.0 doesn't know Steam build 27429345 →
+  no frame hook → the loading screen never ended.  Fixed at each layer:
+  - **Update** (`gamemode.rs gm_update`) = mods + launcher + loader; the release is pinned in the registry's `launcher` (REGISTRY.md).
+  - **No downgrade:** DLLs carry `oss_loader_version=X;` (`loader.c VERSION_MARK`), `ProxyInstaller` keeps a newer one.  A replaced
+    loader clears `oss_boot.state` (the old one's failed starts).
+  - **Unknown game build** (the next Steam update): a note, then the game's own window without mods, not counted as a failed start.
+- **Progress:** `launcher/core/src/download.rs`: 4 workers, sha256 checked there; the install then runs from memory.  Also behind the
+  setup's Install and the full launcher's Install / Update.  `launcher.log` has `download: … longest frame N ms`.
+- Tests: `tests/launcher_update.sh` (new), `tests/boot.sh` case 7 (`sml up --unknown-build`).
+- **Release order:** `tools/release.py` → `gh release create` → `tools/release.py --registry` → commit + push sotes-mods.
+- **Owed:** launchers before 0.2.3 can't update themselves: Deck / Linux players need this one download by hand (say so in the notes).
+  Windows has no self-update (new zip, as before).
+
 ## 0.2.2 (released 2026-12-20): restart notice, coroutines + hooks
 
 - **Restart notice** (`core/lua/options.lua`, no mod needed): the sounds are registered once at boot, so Select Combat Voice does nothing

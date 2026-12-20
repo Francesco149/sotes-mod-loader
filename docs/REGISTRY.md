@@ -69,6 +69,10 @@ the launcher merges them).
 ### Fields
 
 - **`source`** — display metadata for the whole repo (name/description/homepage/maintainer).
+- **`launcher`** (optional, launcher 0.2.3; read from the launcher's built-in default source only) — the newest loader +
+  launcher: `{ "version", "notes", "linux": { "url", "sha256", "size" } }`. The installed Linux / Deck launcher's
+  *Update* downloads it, checks the hash, replaces itself and restarts; its embedded loader then goes into the game
+  folders. Written by the loader repo's `tools/release.py --registry` after the GitHub release is up.
 - **`mods[]`** — one entry per mod:
   - `id` — unique within the source; the on-disk `mods\<id>\` name and the update key.
   - `name` / `description` / `keywords` — what the launcher searches + displays.

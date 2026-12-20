@@ -12,8 +12,9 @@ use crate::platform::{self, PrefixState};
 use crate::App;
 use eframe::egui;
 use sml_core::cfg::KvFile;
+use sml_core::download::Item;
 use sml_core::gamedir::{GameDir, ProxyInstaller, ProxyState};
-use sml_core::install::{InstalledManifest, SETUP_REV};
+use sml_core::install::{Fetcher, InstalledManifest, SETUP_REV};
 use sml_core::steam;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -132,6 +133,8 @@ impl App {
     /// widget), B → back; Left / Right go to the focused setting on the Settings screen.
     pub(crate) fn gm_pad_events(&mut self, raw: &mut egui::RawInput) {
         let mut evs: Vec<Pad> = self.pad_rx.as_ref().map(|rx| rx.try_iter().collect()).unwrap_or_default();
+        let downloading = self.pending.is_some();
+        let mut cancel = false;
         let Some(gm) = self.gm.as_mut() else { return };
         // the keyboard speaks the same language: Escape / Backspace = B; Left / Right change a setting
         raw.events.retain(|e| match e {
@@ -160,6 +163,10 @@ impl App {
                 Pad::Left => Some(egui::Key::ArrowLeft),
                 Pad::Right => Some(egui::Key::ArrowRight),
                 Pad::A | Pad::Start => Some(egui::Key::Enter),
+                Pad::B if downloading => {
+                    cancel = true;
+                    None
+                }
                 Pad::B => {
                     match gm.screen {
                         Screen::Mods | Screen::Settings | Screen::Note { .. } => gm.go(Screen::Home),
@@ -174,6 +181,9 @@ impl App {
                     raw.events.push(egui::Event::Key { key: k, physical_key: None, pressed, repeat: false, modifiers: Default::default() });
                 }
             }
+        }
+        if cancel {
+            self.cancel_pending();
         }
     }
 
@@ -221,6 +231,9 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(BG).inner_margin(egui::Margin::symmetric(60, 24))).show(ctx, |ui| {
             ui.label(egui::RichText::new("Fortune Summoners Mods").size(38.0).color(GOLD).strong());
             ui.add_space(4.0);
+            if self.pending.is_some() {
+                return self.gm_progress(ui, focus_first);
+            }
             match screen {
                 Screen::Setup => self.gm_setup(ui, focus_first),
                 Screen::Home => self.gm_home(ui, ctx, focus_first),
@@ -245,6 +258,35 @@ impl App {
                 }
             }
         });
+    }
+
+    /// A download is running: what, how far, Cancel.
+    fn gm_progress(&mut self, ui: &mut egui::Ui, focus_first: bool) {
+        let Some(p) = &self.pending else { return };
+        ui.add_space(90.0);
+        ui.label(egui::RichText::new(&p.title).size(30.0).color(TEXT));
+        ui.add_space(18.0);
+        let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 30.0), egui::Sense::hover());
+        let paint = ui.painter();
+        paint.rect_filled(r, 15.0_f32, egui::Color32::from_rgb(50, 46, 84));
+        let mut full = r;
+        full.set_width((r.width() * p.shown).max(r.height())); // a full round cap from the start
+        paint.rect_filled(full, 15.0_f32, GOLD);
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.label(egui::RichText::new(p.detail()).size(19.0).color(DIM));
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(egui::RichText::new(format!("{:.0} %", p.shown * 100.0)).size(24.0).color(GOLD));
+            });
+        });
+        ui.add_space(26.0);
+        let cancel = row(ui, "Cancel", None, false);
+        if focus_first {
+            cancel.request_focus();
+        }
+        if cancel.clicked() {
+            self.cancel_pending();
+        }
     }
 
     /// A finished background music build: its result lines go to the setup log (or a status line).
@@ -307,7 +349,14 @@ impl App {
         let updates = self.update_count();
         let on = self.installed.iter().filter(|m| self.mod_enabled(&m.id)).count();
         let mods_sub = format!("{on} of {} on", self.installed.len());
-        let upd_sub = if self.fetch_rx.is_some() { "checking…".to_string() } else if updates > 0 { format!("{updates} available") } else { "up to date".to_string() };
+        let upd_sub = if self.fetch_rx.is_some() { "checking…".to_string() } else {
+            match (self.launcher_update(), updates) {
+                (None, 0) => "up to date".to_string(),
+                (None, n) => format!("{n} available"),
+                (Some(r), 0) => format!("mod loader {}", r.version),
+                (Some(r), n) => format!("mod loader {} and {n} mod{}", r.version, if n == 1 { "" } else { "s" }),
+            }
+        };
         let back_on = if stock { "  ·  turns the loader back on" } else { "" };
         let se = self.app_installed(steam::SE).cloned().or_else(|| (self.steam_apps.is_empty() && self.game.is_some()).then(|| steam::AppInstall {
             game: steam::SE,
@@ -345,7 +394,7 @@ impl App {
         focus(&play_stock);
         let mods = row(ui, "Mods", Some(&mods_sub), false);
         let settings = row(ui, "Settings", Some("display, scaling, aspect, frame rate, music fix…"), false);
-        let update = row(ui, "Update mods", Some(&upd_sub), false);
+        let update = row(ui, "Update", Some(&upd_sub), self.launcher_update().is_some() || updates > 0);
         let repair = row(ui, "Set up / repair", Some("loader, recommended settings and mods in one go"), false);
         let quit = row(ui, "Quit", None, false);
         ui.add_space(8.0);
@@ -382,8 +431,9 @@ impl App {
     }
 
     fn note(&mut self, title: &str, body: String, then_close: bool) {
-        if let Some(g) = self.gm.as_mut() {
-            g.go(Screen::Note { title: title.into(), body, then_close });
+        match self.gm.as_mut() {
+            Some(g) => g.go(Screen::Note { title: title.into(), body, then_close }),
+            None => self.status = format!("{title}: {}", body.replace('\n', "  ·  ")), // the full launcher's Update
         }
     }
 
@@ -445,7 +495,7 @@ impl App {
     }
 
     fn update_count(&self) -> usize {
-        self.installed.iter().filter(|m| self.latest_available(&m.id).is_some_and(|v| crate::newer(&v, &m.version))).count()
+        self.outdated_mods().len()
     }
 
     /// Run `f` with each game folder loaded as the current game (the current one restored after).
@@ -466,27 +516,96 @@ impl App {
         }
     }
 
-    fn gm_update(&mut self) {
+    /// Mods that have a newer version, in the game loaded now: `(id, version)`.
+    fn outdated_mods(&self) -> Vec<(String, String)> {
+        self.installed.iter().filter_map(|m| self.latest_available(&m.id).filter(|v| crate::newer(v, &m.version)).map(|v| (m.id.clone(), v))).collect()
+    }
+
+    /// Update: every newer mod in every game folder, the launcher and the loader.  Downloads first (gm_progress), then
+    /// [`Self::apply_update`].
+    pub(crate) fn gm_update(&mut self) {
         if self.fetch_rx.is_some() {
             self.status = "still checking the mod list…".into();
             return;
         }
-        let mut done = Vec::new();
-        self.for_each_game(|app, label| {
-            let todo: Vec<(String, String)> = app
-                .installed
-                .iter()
-                .filter_map(|m| app.latest_available(&m.id).filter(|v| crate::newer(v, &m.version)).map(|v| (m.id.clone(), v)))
-                .collect();
-            for (id, v) in &todo {
-                app.do_install(id, v, Default::default());
-                done.push(format!("{label}: {id} → {v}: {}", app.status));
+        if self.catalog.iter().all(|s| s.result.is_err()) {
+            self.begin_fetch(); // offline at the start, maybe not any more
+            return self.note("The mod list couldn't be loaded", "Check the internet connection, then try Update again.".into(), false);
+        }
+        if steam::game_running() {
+            return self.note("The game is running", "Quit it first.".into(), false);
+        }
+        let mut items = Vec::new();
+        self.for_each_game(|app, _| {
+            for (id, v) in app.outdated_mods() {
+                items.extend(app.items_for(&id, &v));
             }
         });
-        if done.is_empty() {
-            return self.note("Up to date", "Every installed mod is at its latest version.".into(), false);
+        if let Some(f) = self.launcher_update().and_then(|r| r.linux) {
+            items.push(Item { label: "mod loader".into(), url: f.url, sha256: f.sha256, size: f.size });
         }
-        self.note("Updated", done.join("\n"), false);
+        if items.is_empty() {
+            let mut lines = self.refresh_loaders();
+            let title = if lines.is_empty() { "Up to date" } else { "Updated" };
+            lines.push("The mod loader and every installed mod are at their latest version.".into());
+            return self.note(title, lines.join("\n"), false);
+        }
+        self.begin_download("Updating", items, crate::Then::Update);
+    }
+
+    /// The downloads are here: mods, then the launcher, which restarts as the new one ([`Self::finish_update`]).
+    pub(crate) fn apply_update(&mut self) {
+        let mut done = Vec::new();
+        self.for_each_game(|app, label| {
+            for (id, v) in app.outdated_mods() {
+                app.do_install(&id, &v, Default::default());
+                let ok = app.manifest.get(&id).is_some_and(|m| m.version == v);
+                done.push(if ok { format!("✓ {label}: {id} {v}") } else { format!("✗ {label}: {id}: {}", app.status) });
+            }
+        });
+        if let Some(r) = self.launcher_update() {
+            let bytes = r.linux.as_ref().zip(self.fetched.as_ref()).map(|(f, got)| got.fetch(&f.url));
+            let put = bytes.unwrap_or_else(|| Err(anyhow::anyhow!("not downloaded"))).and_then(|b| platform::replace_installed(&b));
+            match put {
+                Ok(()) => {
+                    platform::log(&format!("launcher {} -> {}: restarting", env!("CARGO_PKG_VERSION"), r.version));
+                    done.push(format!("✓ mod loader and launcher {}", r.version));
+                    let e = platform::restart(&done.join("\n"));
+                    done.push(format!("✗ {e:#} — open Fortune Summoners Mods again"));
+                }
+                Err(e) => done.push(format!("✗ mod loader {}: {e:#}", r.version)),
+            }
+        }
+        self.finish_update(done.join("\n"));
+    }
+
+    /// The end of an update (after the restart, when the launcher was part of it): this launcher's loader goes into the
+    /// game folders, then the result.
+    pub(crate) fn finish_update(&mut self, lines: String) {
+        let mut lines: Vec<String> = lines.lines().map(str::to_owned).collect();
+        lines.extend(self.refresh_loaders());
+        for l in &lines {
+            platform::log(&format!("update: {l}"));
+        }
+        let bad = lines.iter().any(|l| l.starts_with('✗'));
+        self.note(if bad { "Not everything could be updated" } else { "Updated" }, lines.join("\n"), false);
+    }
+
+    /// Put this launcher's loader where an older one is (a newer one stays; stock mode and unmodded folders too).
+    fn refresh_loaders(&mut self) -> Vec<String> {
+        let mut out = Vec::new();
+        for (label, g) in self.game_dirs() {
+            let Some(pi) = self.installer_for(&g) else { continue };
+            if !matches!(pi.detect(&g), Ok(ProxyState::Outdated)) {
+                continue;
+            }
+            out.push(match pi.install(&g) {
+                Ok(_) => format!("✓ {label}: mod loader {}", env!("CARGO_PKG_VERSION")),
+                Err(e) => format!("✗ {label}: mod loader: {e:#}"),
+            });
+        }
+        self.proxy = self.detect_proxy();
+        out
     }
 
     /// Apply one cfg change to the other game folders too (the same player: same settings everywhere).
@@ -732,11 +851,8 @@ impl App {
             g.pick.insert(id, !v);
         }
         if go.clicked() {
-            let log = self.run_setup(false);
-            if let Some(g) = self.gm.as_mut() {
-                g.setup_log = log;
-                g.focus_first = true;
-            }
+            let items = self.setup_items();
+            self.begin_download("Installing the mods", items, crate::Then::Setup); // then run_setup
         }
         if skip {
             self.gm = None;
@@ -819,6 +935,31 @@ impl App {
         out
     }
 
+    /// The mods the setup installs everywhere: the ones picked on its screen (the CLI: the screen's defaults).
+    fn setup_picks(&self, cands: &[(String, String, String, bool)]) -> Vec<String> {
+        let pick = self.gm.as_ref().map(|g| &g.pick);
+        cands.iter().filter(|c| pick.and_then(|p| p.get(&c.0).copied()).unwrap_or(c.3)).map(|c| c.0.clone()).collect()
+    }
+
+    /// What [`Self::run_setup`] will need from the net.
+    fn setup_items(&self) -> Vec<Item> {
+        if steam::game_running() {
+            return Vec::new(); // the setup says so
+        }
+        let ids = self.setup_picks(&self.setup_candidates());
+        let mut items = Vec::new();
+        for (_, g) in self.game_dirs() {
+            let (have, classic) = (InstalledManifest::load(&g).unwrap_or_default(), platform::is_classic(&g));
+            for id in ids.iter().filter(|id| !classic || platform::CLASSIC_MODS.contains(&id.as_str())) {
+                let Some(v) = self.latest_available(id) else { continue };
+                if have.get(id).is_none_or(|h| crate::newer(&v, &h.version)) {
+                    items.extend(self.items_for(id, &v));
+                }
+            }
+        }
+        items
+    }
+
     /// The whole install, step by step; each line reports one step.  `cli` = the music conversion runs here with
     /// its progress on stdout (else on a thread, shown on the setup screen).
     pub(crate) fn run_setup(&mut self, cli: bool) -> Vec<String> {
@@ -854,10 +995,10 @@ impl App {
         let picks = self.gm.as_ref().map(|g| g.pick.clone()).unwrap_or_default();
         let cands = self.setup_candidates();
         let picked = |id: &str, dflt: bool| picks.get(id).copied().unwrap_or(dflt);
-        let defaults: Vec<String> = cands.iter().filter(|c| picked(&c.0, c.3)).map(|c| c.0.clone()).collect();
+        let defaults = self.setup_picks(&cands);
         if self.catalog.iter().all(|s| s.result.is_err()) {
             let why = self.catalog.iter().filter_map(|s| s.result.as_ref().err()).next().cloned().unwrap_or_else(|| "no source".into());
-            say(&mut log, format!("✗ the mod list couldn't be loaded ({why}) — the loader is set up, mods later from Update mods"));
+            say(&mut log, format!("✗ the mod list couldn't be loaded ({why}) — the loader is set up, mods later from Set up / repair"));
         }
         let mut bgm_dirs: Vec<(String, PathBuf)> = Vec::new();
         for (label, g) in dirs {

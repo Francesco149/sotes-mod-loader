@@ -138,6 +138,17 @@ pub fn has_marker(path: &Path) -> bool {
     std::fs::read(path).is_ok_and(|b| b.windows(LOADER_MARKER.len()).any(|w| w == LOADER_MARKER))
 }
 
+/// What a loader build says about its version ("oss_loader_version=0.2.3;", since 0.2.3).
+const VERSION_MARK: &[u8] = b"oss_loader_version=";
+
+/// The version of a loader DLL (`None` = older than 0.2.3, or not a loader).
+pub fn loader_version(path: &Path) -> Option<String> {
+    let b = std::fs::read(path).ok()?;
+    let at = b.windows(VERSION_MARK.len()).position(|w| w == VERSION_MARK)? + VERSION_MARK.len();
+    let v: Vec<u8> = b[at..].iter().copied().take(24).take_while(|c| *c != b';').collect();
+    String::from_utf8(v).ok().filter(|v| v.starts_with(|c: char| c.is_ascii_digit()))
+}
+
 /// Strings only `version.dll` proxies of this family carry: the old voice patch's log, the static forwards to
 /// `realver.dll` every one of them had.  Such a DLL is never worth keeping, and never a forward target.
 const FAMILY_MARKERS: [&[u8]; 3] = [LOADER_MARKER, b"oss_voice.log", b"realver.GetFileVersionInfoA"];
@@ -183,6 +194,16 @@ impl ProxyInstaller {
         Ok(a == b)
     }
 
+    /// The loader at `path` is a newer release than the one this launcher carries: never replaced by it.  (An old launcher
+    /// put its old loader back at every Play; after a game update that one didn't know the game any more.)
+    fn is_newer(&self, path: &Path) -> bool {
+        match (loader_version(path), loader_version(&self.loader_dll)) {
+            (Some(there), Some(ours)) => crate::registry::newer(&there, &ours),
+            (Some(_), None) => has_marker(&self.loader_dll),
+            _ => false,
+        }
+    }
+
     pub fn detect(&self, g: &GameDir) -> Result<ProxyState> {
         let v = g.version_dll();
         let parked = g.parked_dll().is_file();
@@ -193,7 +214,7 @@ impl ProxyInstaller {
         if parked && !marked {
             return Ok(ProxyState::Disabled);
         }
-        if self.loader_dll.is_file() && self.is_ours(&v)? {
+        if self.loader_dll.is_file() && (self.is_ours(&v)? || self.is_newer(&v)) {
             Ok(ProxyState::Installed)
         } else if marked {
             Ok(ProxyState::Outdated)
@@ -257,7 +278,14 @@ impl ProxyInstaller {
         if !r.exists() && self.system_version_dll.is_file() {
             let _ = std::fs::copy(&self.system_version_dll, &r); // only the loader's fallback: fine without
         }
-        self.write_proxy(&v)?;
+        if !self.is_newer(&v) {
+            let same = self.is_ours(&v).unwrap_or(false);
+            self.write_proxy(&v)?;
+            if !same {
+                // another loader: the old one's failed starts don't count (no "the game didn't finish starting" question)
+                let _ = std::fs::remove_file(g.root.join("oss_boot.state"));
+            }
+        }
 
         let st = self.detect(g)?;
         if st != ProxyState::Installed {
@@ -287,7 +315,11 @@ impl ProxyInstaller {
     }
 
     fn write_proxy(&self, version_dll: &Path) -> Result<()> {
-        std::fs::copy(&self.loader_dll, version_dll)
+        // beside it, then renamed over: a half-written DLL never stands where the game loads it
+        let tmp = version_dll.with_extension("dll.oss-new");
+        std::fs::copy(&self.loader_dll, &tmp)
+            .and_then(|_| std::fs::rename(&tmp, version_dll))
+            .map_err(|e| { let _ = std::fs::remove_file(&tmp); e })
             .with_context(|| format!("writing proxy {}", version_dll.display()))?;
         Ok(())
     }
@@ -399,10 +431,15 @@ mod tests {
         fs::write(root.join("build/version.dll"), b"NEW oss_loader.cfg").unwrap();
         let inst = ProxyInstaller::new(root.join("build/version.dll"), root.join("SysWOW64/version.dll"));
         fs::write(g.version_dll(), b"OLD oss_loader.cfg").unwrap(); // older loader, no realver
+        fs::write(g.root.join("oss_boot.state"), "fails=2").unwrap();
         assert_eq!(inst.detect(&g).unwrap(), ProxyState::Outdated);
         assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
         assert_eq!(fs::read(g.realver_dll()).unwrap(), SYSTEM); // from the system, not the old loader
         assert_eq!(fs::read(g.version_dll()).unwrap(), b"NEW oss_loader.cfg");
+        assert!(!g.root.join("oss_boot.state").exists()); // the old loader's failed starts are forgotten…
+        fs::write(g.root.join("oss_boot.state"), "fails=2").unwrap();
+        inst.install(&g).unwrap();
+        assert!(g.root.join("oss_boot.state").exists()); // …the same loader's are not
         // stock: parked, then back on the next install
         inst.set_stock(&g, true).unwrap();
         assert!(!g.version_dll().exists() && g.parked_dll().is_file());
@@ -416,6 +453,34 @@ mod tests {
         inst.set_stock(&g, true).unwrap();
         inst.uninstall(&g).unwrap();
         assert!(!g.parked_dll().exists());
+    }
+
+    /// An older launcher's Play must not put its older loader back; a newer one replaces an older (or unmarked) loader.
+    #[test]
+    fn never_downgrades_the_loader() {
+        let (_td, g, _) = fixture();
+        let root = g.root.parent().unwrap().to_path_buf();
+        let inst = ProxyInstaller::new(root.join("build/version.dll"), root.join("SysWOW64/version.dll"));
+        let dll = |v: &str| format!("MZ oss_loader.cfg oss_loader_version={v};\0").into_bytes();
+        for (ours, there, kept) in [
+            (dll("0.2.3"), dll("0.2.10"), true),
+            (b"MZ oss_loader.cfg".to_vec(), dll("0.2.3"), true),
+            (dll("0.2.10"), dll("0.2.3"), false),
+            (dll("0.2.3"), b"MZ oss_loader.cfg".to_vec(), false),
+            (dll("0.2.3"), [dll("0.2.3"), b"dev build".to_vec()].concat(), false),
+        ] {
+            fs::write(root.join("build/version.dll"), &ours).unwrap();
+            fs::write(g.version_dll(), &there).unwrap();
+            assert_eq!(inst.detect(&g).unwrap(), if kept { ProxyState::Installed } else { ProxyState::Outdated });
+            assert_eq!(inst.install(&g).unwrap(), ProxyState::Installed);
+            assert_eq!(fs::read(g.version_dll()).unwrap(), if kept { there.clone() } else { ours });
+            // the same through stock mode and back
+            fs::write(g.version_dll(), &there).unwrap();
+            inst.set_stock(&g, true).unwrap();
+            inst.install(&g).unwrap();
+            assert_eq!(fs::read(g.version_dll()).unwrap() == there, kept);
+        }
+        assert_eq!(fs::read_dir(&g.root).unwrap().count(), 2); // version.dll + realver.dll, no leftovers
     }
 
     #[test]

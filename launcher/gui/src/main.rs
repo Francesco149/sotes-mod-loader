@@ -27,6 +27,7 @@ mod platform;
 
 use eframe::egui;
 use sml_core::cfg::KvFile;
+use sml_core::download::{self, Fetched};
 use sml_core::gamedir::{GameDir, ProxyInstaller, ProxyState};
 use sml_core::install::{self, HttpFetcher, InstalledManifest};
 use sml_core::launcher_cfg::LauncherConfig;
@@ -142,6 +143,28 @@ struct Smoke {
     user_files: BTreeMap<String, PathBuf>,
 }
 
+/// Files on their way (worker threads), and what to do with them.  While one runs its screen is the only thing to use.
+struct Pending {
+    job: download::Job,
+    done: Option<Fetched>,
+    /// The bar as drawn: glides after the real progress.
+    shown: f32,
+    title: String,
+    then: Then,
+    started: std::time::Instant,
+    last: std::time::Instant,
+    worst: std::time::Duration, // the longest the window went without a frame (launcher.log)
+}
+
+enum Then {
+    /// "Update": every newer mod, then the launcher itself with its loader (gamemode.rs)
+    Update,
+    /// The setup screen's Install
+    Setup,
+    /// One mod (Browse / Installed)
+    Install { id: String, version: String, user_files: BTreeMap<String, PathBuf> },
+}
+
 struct App {
     view: View,
     status: String,
@@ -171,6 +194,10 @@ struct App {
     catalog: Vec<SourceState>,  // every trusted source's fetched registry
     fetch_rx: Option<mpsc::Receiver<Vec<SourceState>>>, // in-flight background fetch
     install_prompt: Option<InstallPrompt>,
+    pending: Option<Pending>,
+    fetched: Option<Fetched>,   // the finished downloads, while the install they were for runs
+    can_self_update: bool,      // this is the installed Linux copy
+    updated: Option<String>,    // the update that restarted us: its result lines
 
     booted: bool,               // first-frame bootstrap ran (load config, autodetect, fetch)
     smoke: Option<Smoke>,
@@ -209,6 +236,10 @@ impl Default for App {
             catalog: Vec::new(),
             fetch_rx: None,
             install_prompt: None,
+            pending: None,
+            fetched: None,
+            can_self_update: cfg!(target_os = "linux") && platform::running_installed(),
+            updated: None,
             booted: false,
             smoke: None,
             smoke_done: false,
@@ -249,12 +280,17 @@ impl eframe::App for App {
         if self.fetch_rx.is_some() {
             ctx.request_repaint();
         }
+        self.poll_pending(ctx);
         if self.gm.is_some() {
             self.render_gamemode(ctx);
             return;
         }
+        let busy = self.pending.is_some();
 
         egui::TopBottomPanel::top("game").show(ctx, |ui| {
+            if busy {
+                ui.disable();
+            }
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 ui.label("Game dir:");
@@ -289,6 +325,9 @@ impl eframe::App for App {
             .resizable(false)
             .exact_width(150.0)
             .show(ctx, |ui| {
+                if busy {
+                    ui.disable();
+                }
                 ui.add_space(8.0);
                 ui.heading("SotES Loader");
                 ui.add_space(2.0);
@@ -302,14 +341,37 @@ impl eframe::App for App {
                 ] {
                     ui.selectable_value(&mut self.view, view, label);
                 }
+                if let Some(r) = self.launcher_update() {
+                    ui.add_space(12.0);
+                    if ui.button(egui::RichText::new(format!("⬆ Loader {}", r.version)).color(OK_GREEN)).on_hover_text(&r.notes).clicked() {
+                        self.gm_update();
+                    }
+                }
             });
 
-        egui::CentralPanel::default().show(ctx, |ui| match self.view {
-            View::Installed => self.render_installed(ui),
-            View::Browse => self.render_browse(ui),
-            View::Loader => self.render_loader(ui),
-            View::Launch => self.render_launch(ui),
+        egui::CentralPanel::default().show(ctx, |ui| {
+            if busy {
+                ui.disable();
+            }
+            match self.view {
+                View::Installed => self.render_installed(ui),
+                View::Browse => self.render_browse(ui),
+                View::Loader => self.render_loader(ui),
+                View::Launch => self.render_launch(ui),
+            }
         });
+        let mut cancel = false;
+        if let Some(p) = &self.pending {
+            egui::Window::new(&p.title).collapsible(false).resizable(false).anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0]).show(ctx, |ui| {
+                ui.set_width(380.0);
+                ui.add(egui::ProgressBar::new(p.shown).show_percentage());
+                ui.label(egui::RichText::new(p.detail()).small().color(DIM));
+                cancel = ui.button("Cancel").clicked();
+            });
+        }
+        if cancel {
+            self.cancel_pending();
+        }
 
         // A pending user_supplied-file prompt floats above everything (modal-ish).
         self.render_install_prompt(ctx);
@@ -370,6 +432,9 @@ impl App {
             self.use_game_dir();
         }
         self.begin_fetch();
+        if let Some(lines) = self.updated.take() {
+            self.finish_update(lines);
+        }
     }
 
     fn autodetect_game_dir(&mut self) {
@@ -783,6 +848,87 @@ impl App {
             .find_map(|reg| reg.find(id).map(|m| (reg, m)))
     }
 
+    // ── downloads ─────────────────────────────────────────────────────────────
+    /// Fetch `items` in the background, then do `then` with them ([`Self::poll_pending`]).
+    fn begin_download(&mut self, title: &str, items: Vec<download::Item>, then: Then) {
+        if self.pending.is_some() {
+            self.status = "a download is still running".into();
+            return;
+        }
+        self.status.clear();
+        let job = download::start(items, std::sync::Arc::new(HttpFetcher::new()));
+        self.pending = Some(Pending { job, done: None, shown: 0.0, title: title.to_owned(), then, started: std::time::Instant::now(), last: std::time::Instant::now(), worst: Default::default() });
+        if let Some(g) = self.gm.as_mut() {
+            g.focus_first = true;
+        }
+    }
+
+    fn cancel_pending(&mut self) {
+        if let Some(p) = self.pending.take() {
+            p.job.cancel();
+            self.status = "cancelled — nothing was changed".into();
+            if let Some(g) = self.gm.as_mut() {
+                g.focus_first = true;
+            }
+        }
+    }
+
+    /// Every frame: the bar moves; once everything is here and the bar has arrived, the install runs.
+    fn poll_pending(&mut self, ctx: &egui::Context) {
+        let Some(p) = self.pending.as_mut() else { return };
+        ctx.request_repaint();
+        p.worst = p.worst.max(p.last.elapsed());
+        p.last = std::time::Instant::now();
+        if p.done.is_none() {
+            p.done = p.job.finished();
+        }
+        let target = if p.done.is_some() { 1.0 } else { p.job.progress().frac };
+        p.shown = download::ease(p.shown, target, ctx.input(|i| i.stable_dt).min(0.05));
+        if p.done.is_none() || p.shown < 1.0 {
+            return;
+        }
+        let Some(p) = self.pending.take() else { return };
+        let g = p.job.progress();
+        platform::log(&format!("download: {} files, {:.1} MB in {:.1} s, longest frame {} ms", g.files, g.bytes as f64 / 1e6, p.started.elapsed().as_secs_f32(), p.worst.as_millis()));
+        self.fetched = p.done;
+        match p.then {
+            Then::Update => self.apply_update(),
+            Then::Setup => {
+                let log = self.run_setup(false);
+                if let Some(g) = self.gm.as_mut() {
+                    g.setup_log = log;
+                }
+            }
+            Then::Install { id, version, user_files } => self.do_install(&id, &version, user_files),
+        }
+        self.fetched = None;
+        if let Some(g) = self.gm.as_mut() {
+            g.focus_first = true;
+        }
+    }
+
+    /// The files of a mod's version (`""` = the latest).
+    fn items_for(&self, id: &str, version: &str) -> Vec<download::Item> {
+        let Some((_, m)) = self.catalog_find(id) else { return Vec::new() };
+        m.versions.iter().find(|v| v.version == version).or_else(|| m.latest()).map(|v| download::items(&m.name, v)).unwrap_or_default()
+    }
+
+    fn install_in_background(&mut self, id: &str, version: &str, user_files: BTreeMap<String, PathBuf>) {
+        let items = self.items_for(id, version);
+        self.begin_download(&format!("Installing {id}"), items, Then::Install { id: id.into(), version: version.into(), user_files });
+    }
+
+    /// A newer launcher (with its loader) than this one, when this copy can replace itself.  Only the launcher's own default
+    /// source is asked: a mod source added by hand can't swap the launcher.
+    fn launcher_update(&self) -> Option<sml_core::registry::LauncherRelease> {
+        if !self.can_self_update {
+            return None;
+        }
+        let own = std::env::var("SML_LAUNCHER_SOURCE").unwrap_or_else(|_| sml_core::launcher_cfg::DEFAULT_SOURCE.into()); // (tests)
+        let r = self.catalog.iter().find(|s| s.url == own)?.result.as_ref().ok()?.launcher.as_ref()?;
+        (r.linux.is_some() && newer(&r.version, env!("CARGO_PKG_VERSION"))).then(|| r.clone())
+    }
+
     // ── install (Browse → download + verify + place) ─────────────────────────
     /// Clicked Install/Update on a Browse row. If the latest version declares `user_supplied`
     /// files, open the prompt to locate them; otherwise install straight away.
@@ -814,7 +960,7 @@ impl App {
         };
         let (mod_name, version, files) = extracted;
         if files.is_empty() {
-            self.do_install(id, &version, BTreeMap::new());
+            self.install_in_background(id, &version, BTreeMap::new());
         } else {
             self.install_prompt = Some(InstallPrompt { mod_id: id.to_string(), mod_name, version, files });
         }
@@ -840,10 +986,16 @@ impl App {
             (m.clone(), v.clone(), reg.source.name.clone())
         };
         let (m, v, source) = picked;
-        // ureq is blocking; mod files are small so a synchronous install keeps the UI simple
-        // (async download + progress is a v0.2 nicety — see DESIGN).
-        let fetcher = HttpFetcher::new();
-        match install::install_version(&g, &fetcher, Some(&source), &m, &v, &user_files, &mut self.manifest) {
+        // the window's installs come with their files already here (poll_pending); --setup / --smoke fetch right now
+        let http;
+        let fetcher: &dyn install::Fetcher = match &self.fetched {
+            Some(f) => f,
+            None => {
+                http = HttpFetcher::new();
+                &http
+            }
+        };
+        match install::install_version(&g, fetcher, Some(&source), &m, &v, &user_files, &mut self.manifest) {
             Ok(()) => {
                 let n = self.manifest.get(id).map_or(0, |e| e.files.len());
                 self.refresh_installed();
@@ -909,7 +1061,7 @@ impl App {
                     .filter(|f| !f.path.trim().is_empty())
                     .map(|f| (f.dest.clone(), PathBuf::from(f.path.trim())))
                     .collect();
-                self.do_install(&prompt.mod_id, &prompt.version, user_files);
+                self.install_in_background(&prompt.mod_id, &prompt.version, user_files);
             }
         }
     }
@@ -1172,6 +1324,18 @@ impl App {
     }
 }
 
+impl Pending {
+    /// "nav  ·  3 of 27 files  ·  1.2 of 17.4 MB"
+    fn detail(&self) -> String {
+        let p = self.job.progress();
+        if self.done.is_some() {
+            return "Installing…".into();
+        }
+        let mb = |b: u64| b as f64 / 1e6;
+        format!("{}  ·  {} of {} files  ·  {:.1} of {:.1} MB", p.current, p.files, p.total_files, mb(p.bytes), mb(p.total_bytes))
+    }
+}
+
 /// Render one Browse mod row: name + version, the install/update control (right), then description.
 fn render_browse_row(ui: &mut egui::Ui, row: &BrowseRow, has_game: bool, click: &mut Option<String>) {
     ui.horizontal(|ui| {
@@ -1279,6 +1443,8 @@ fn render_field(ui: &mut egui::Ui, f: &ConfigField, mod_id: &str, kv: &mut KvFil
 
 fn main() -> eframe::Result<()> {
     let args: Vec<String> = std::env::args().collect();
+    let updated = std::env::var(platform::UPDATED_VAR).ok();
+    std::env::remove_var(platform::UPDATED_VAR); // not for the game or another start
     let arg_after =
         |flag: &str| args.iter().position(|a| a == flag).and_then(|i| args.get(i + 1)).cloned();
     // All `--user-file DEST=PATH` pairs (repeatable), mapping a user_supplied dest to a local path.
@@ -1333,6 +1499,7 @@ fn main() -> eframe::Result<()> {
             install_fonts(&cc.egui_ctx);
             let mut app = App::default();
             app.smoke = smoke;
+            app.updated = updated;
             if game_mode || setup {
                 let screen = if game_mode { gamemode::Screen::Home } else { gamemode::Screen::Setup };
                 app.gm = Some(gamemode::Gm::new(screen, game_mode));

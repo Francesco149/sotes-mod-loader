@@ -22,6 +22,28 @@ pub struct Registry {
     pub source: Source,
     #[serde(default)]
     pub mods: Vec<Mod>,
+    /// The newest mod loader + launcher (REGISTRY.md): read from the launcher's own default source only.
+    #[serde(default)]
+    pub launcher: Option<LauncherRelease>,
+}
+
+/// `launcher`: the current release, so the installed Linux / Steam Deck launcher can update itself (the loader DLL is
+/// inside it) together with the mods.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LauncherRelease {
+    pub version: String,
+    #[serde(default)]
+    pub notes: String,
+    #[serde(default)]
+    pub linux: Option<LauncherFile>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct LauncherFile {
+    pub url: String,
+    pub sha256: String,
+    #[serde(default)]
+    pub size: Option<u64>,
 }
 
 /// Display metadata for the whole repo.

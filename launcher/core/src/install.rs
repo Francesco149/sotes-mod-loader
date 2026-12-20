@@ -22,6 +22,12 @@ use std::path::{Path, PathBuf};
 pub trait Fetcher {
     /// The whole file at `url` into memory (mod files are small).
     fn fetch(&self, url: &str) -> Result<Vec<u8>>;
+    /// The same, calling `on(bytes so far)` as the body arrives; `on` returning `false` aborts it.
+    fn fetch_progress(&self, url: &str, on: &mut dyn FnMut(u64) -> bool) -> Result<Vec<u8>> {
+        let b = self.fetch(url)?;
+        on(b.len() as u64);
+        Ok(b)
+    }
 }
 
 /// Parse a source's `registry.json` fetched over the `Fetcher` (the "add a source by URL" path).
@@ -118,7 +124,7 @@ impl InstalledManifest {
 /// Install `m`'s version `v` into `game`, verifying every download and recording it in `manifest`
 /// (which is saved on success). `user_files` maps a `user_supplied` file's `dest` to the local
 /// path the user picked. On any failure, files written *this call* are rolled back.
-pub fn install_version<F: Fetcher>(
+pub fn install_version<F: Fetcher + ?Sized>(
     game: &GameDir,
     fetcher: &F,
     source_name: Option<&str>,
@@ -174,7 +180,7 @@ pub fn install_version<F: Fetcher>(
     manifest.save(game)
 }
 
-fn place_files<F: Fetcher>(
+fn place_files<F: Fetcher + ?Sized>(
     game: &GameDir,
     fetcher: &F,
     v: &Version,
@@ -282,6 +288,8 @@ impl HttpFetcher {
     pub fn new() -> Self {
         let agent = ureq::AgentBuilder::new()
             .user_agent(concat!("sotes-launcher/", env!("CARGO_PKG_VERSION")))
+            .timeout_connect(std::time::Duration::from_secs(15))
+            .timeout_read(std::time::Duration::from_secs(20)) // a stalled transfer fails instead of hanging
             .build();
         Self { agent }
     }
@@ -290,15 +298,25 @@ impl HttpFetcher {
 #[cfg(feature = "http")]
 impl Fetcher for HttpFetcher {
     fn fetch(&self, url: &str) -> Result<Vec<u8>> {
+        self.fetch_progress(url, &mut |_| true)
+    }
+    fn fetch_progress(&self, url: &str, on: &mut dyn FnMut(u64) -> bool) -> Result<Vec<u8>> {
         use std::io::Read;
         // ureq returns Err for >= 400, so a bad status is already an error here.
         let resp = self.agent.get(url).call().with_context(|| format!("GET {url}"))?;
         let mut buf = Vec::new();
-        resp.into_reader()
-            .take(Self::MAX_BYTES)
-            .read_to_end(&mut buf)
-            .with_context(|| format!("reading {url}"))?;
-        Ok(buf)
+        let mut r = resp.into_reader().take(Self::MAX_BYTES);
+        let mut block = [0u8; 32 * 1024];
+        loop {
+            let n = r.read(&mut block).with_context(|| format!("reading {url}"))?;
+            if n == 0 {
+                return Ok(buf);
+            }
+            buf.extend_from_slice(&block[..n]);
+            if !on(buf.len() as u64) {
+                bail!("cancelled");
+            }
+        }
     }
 }
 
