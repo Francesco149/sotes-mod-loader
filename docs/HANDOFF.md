@@ -15,7 +15,7 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
-## 0.2.3 (built, NOT released yet): Update covers the loader, with progress
+## 0.2.3 (released 2026-12-20): Update covers the loader, with progress
 
 - **"Stuck at Starting the game" on the Deck after updating the mods** = the installed launcher was still 0.2.0: "Update mods" never
   touched the launcher, and every Play put ITS loader back over the 0.2.2 in the game folder; 0.2.0 doesn't know Steam build 27429345 →
