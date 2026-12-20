@@ -270,8 +270,10 @@ void exec_push_on_frame(lua_State *L) { lua_pushcfunction(L, l_on_frame); }
 #define WM_OSS_BOOT (WM_APP + 0x5b01)
 static WNDPROC g_orig_wndproc;   // g_hwnd is declared up top (the safepoint activate-kick needs it)
 
+static volatile LONG g_boot_failed;   // no frame hook this run (unknown build / code differs)
 static volatile LONG g_settled;  // the frame hook is armed, or it is not going to be
 int exec_boot_settled(void) { return g_settled != 0; }
+int exec_boot_failed(void) { return g_boot_failed != 0; }
 void exec_set_window(void *h) { g_hwnd = (HWND)h; }   // core/bootui.c: the game just created its window
 void *exec_game_hwnd(void) { return (void *)g_hwnd; }   // reserved: the future in-game overlay backend hooks/tracks this
 
@@ -461,6 +463,6 @@ static int bootstrap(void) {
 }
 int exec_bootstrap(void) {
     int ok = bootstrap();
-    if (!ok) InterlockedExchange(&g_settled, 1);
+    if (!ok) { InterlockedExchange(&g_boot_failed, 1); InterlockedExchange(&g_settled, 1); }
     return ok;
 }

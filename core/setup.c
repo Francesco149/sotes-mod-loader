@@ -238,7 +238,7 @@ int setup_mod(const char *name, const char *dir) {
                 "%s\n\nThe game starts without this mod. The setup is offered again next time.\n"
                 "(Details: oss_modloader.log beside the game.)", err);
             text[sizeof text - 1] = 0;
-            bootui_note(headl, text);
+            bootui_note("MOD SETUP FAILED", headl, text);
         }
         return 0;
     }

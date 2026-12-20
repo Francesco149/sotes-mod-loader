@@ -233,6 +233,9 @@ int loader_safe_boot_late(void) {
 //   bootstrap  waits for that window, verifies the symbols, arms the frame hook
 //   loader     this one: early patches, safe boot / recovery question, mods scan + their first-time setups
 static HANDLE g_boot_done;
+static int    g_unknown;         // the game, but a build this loader has no tables for (Steam updated it): no mods, the game's own picture
+// Read by the launcher (gamedir.rs loader_version): it never puts an older loader over a newer one.  Keep the form.
+static const char VERSION_MARK[] __attribute__((used)) = "oss_loader_version=" OSS_ML_VERSION ";";
 static int    g_boot_ok;
 static DWORD WINAPI bootstrap_thread(void *unused) {
     (void)unused;
@@ -266,6 +269,14 @@ static DWORD WINAPI loader_thread(void *unused) {
         if (t) CloseHandle(t); else { g_boot_ok = 0; SetEvent(g_boot_done); }
     }
     g_safe = config_get_bool("safeboot", 1) && safe_boot_held(0);
+    if (g_unknown) {
+        ml_log("[loader] this build of the game is unknown to loader " OSS_ML_VERSION " — the game starts without mods");
+        g_safe = 1;
+        bootui_note("NO MODS THIS TIME", "The mod loader doesn't know this version of the game",
+                    "Steam has probably updated the game. It starts without mods for now: update the mod loader to get them back.\n\n"
+                    "Steam Deck / Linux: Fortune Summoners Mods, then Update.\n"
+                    "Windows: the new download at francesco149.github.io/sotes-mod-loader");
+    }
     if (!g_safe && bootguard_tripped()) {                          // the last starts never got to the title
         ml_log("[boot] asking how to start");
         int r = bootui_recover(bootguard_fails(), bootguard_last_stage());
@@ -328,6 +339,11 @@ static DWORD WINAPI loader_thread(void *unused) {
         if (config_get_bool("ui", 1)) {
             ui_start(config_get_int("ui_key", 0), config_get_int("ui_hz", 0));
         } else ml_log("[loader] UI disabled (ui=0)");
+    } else if (g_is_sotes) {
+        // no frame hook: nothing here works on this build, and mods half-run on this thread only break the game.  The boot
+        // screens ended in bootui.c (on_window); a start without mods isn't a failed one.
+        ml_log("[loader] executor not armed — no mods this run");
+        bootguard_clean();
     } else {
         ml_log("[loader] executor not armed — running %d Lua mod(s) on the loader thread (fallback)", nl);
         exec_run_deferred_inline();
@@ -377,7 +393,8 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID reserved) {
                 bootguard_init();
                 exec_early_launcher();            // skip_launcher: the game's launcher dialog answered before it is shown
             }
-            bootui_attach(GetCurrentThreadId(), (have_mods && setup_any_pending()) || (g_is_sotes && bootguard_tripped()));
+            g_unknown = g_is_sotes && sym_guess_edition() < 0;
+            bootui_attach(GetCurrentThreadId(), g_unknown || (have_mods && setup_any_pending()) || (g_is_sotes && bootguard_tripped()));
             CreateThread(NULL, 0, loader_thread, NULL, 0, NULL);
         } else {
             ml_log("[loader] not a known game, no mods\\, no cfg — nothing to do");

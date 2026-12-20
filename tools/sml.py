@@ -208,7 +208,13 @@ def cmd_up(a):
         if os.path.exists(src):
             os.symlink(os.path.realpath(src), os.path.join(d, f))
     exe = os.path.join(d, ed["as"])
-    os.link(os.path.join(ed["dir"], ed["exe"]), exe)   # hard link: the app dir stays the run dir
+    if a.unknown_build:                   # the same exe with another PE timestamp = a Steam update the loader doesn't know
+        b = bytearray(open(os.path.join(ed["dir"], ed["exe"]), "rb").read())
+        ts = int.from_bytes(b[0x3c:0x40], "little") + 8
+        b[ts:ts + 4] = (int.from_bytes(b[ts:ts + 4], "little") ^ 1).to_bytes(4, "little")
+        open(exe, "wb").write(b)
+    else:
+        os.link(os.path.join(ed["dir"], ed["exe"]), exe)   # hard link: the app dir stays the run dir
     shutil.copy(os.path.join(ROOT, "build", "version.dll"), d)
     ensure_prefix()
     shutil.copy(os.path.join(PREFIX, "drive_c/windows/syswow64/version.dll"), os.path.join(d, "realver.dll"))
@@ -506,6 +512,7 @@ def main():
     p.add_argument("--mods"); p.add_argument("--saves", default="steam"); p.add_argument("--cfg", nargs="*")
     p.add_argument("--player", action="store_true", help="a player's fresh install: no oss_loader.cfg")
     p.add_argument("--no-voice", action="store_true", help="without the Japanese voice bank sotesx_s.dll (most players)")
+    p.add_argument("--unknown-build", action="store_true", help="the exe as a game update the loader has no tables for (never arms)")
     p.add_argument("--screen", help="the X screen, WxH (default 1024x768)")
     p.add_argument("--bootstate", type=int, help="pretend the last N starts never finished")
     p.add_argument("--modcfg", nargs="*", help="oss_mods.cfg entries mod.key=value (e.g. wardrobe.arche=hair=Red)")

@@ -45,7 +45,7 @@ int  bootui_ask(const BootAsk *q);                           // not now (asked a
 void bootui_progress_open(const char *title);                // "Setting up …"
 void bootui_progress(double frac, const char *text);         // frac < 0 = keep; text NULL = keep
 void bootui_progress_close(void);
-void bootui_note(const char *title, const char *body);       // a failure, one OK button
+void bootui_note(const char *head, const char *title, const char *body);   // one OK button; head = a literal, the small line on top
 enum { BOOT_RETRY = 0, BOOT_NOMODS = 1, BOOT_RESET = 2 };
 int  bootui_recover(int fails, const char *stage);           // one of the above
 void bootui_reshape(void);                                   // the display settings changed (a reset): shape the window again

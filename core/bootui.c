@@ -16,6 +16,7 @@
 #include "config.h"
 #include "profile.h"
 #include "executor.h"
+#include "syms.h"
 #include "ddraw_present.h"
 
 #define C_BG    RGB(20, 18, 40)
@@ -64,6 +65,7 @@ static struct {
     int     anim;
     // questions
     BootAsk ask;
+    const char *note_head;          // the small line above the title
     char    note_title[300], note_body[1400];
     int     rec_fails;
     char    rec_stage[200];
@@ -290,7 +292,7 @@ static int note_layout(int draw, int y0) {
     int W = S(900);
     if (W > B.w - S(80)) W = B.w - S(80);
     int x = (B.w - W) / 2, y = y0;
-    y += text(draw, x, y, W, "MOD SETUP FAILED", 17, 1, C_WARN, DT_LEFT | DT_SINGLELINE) + S(6);
+    y += text(draw, x, y, W, B.note_head, 17, 1, C_WARN, DT_LEFT | DT_SINGLELINE) + S(6);
     y += text(draw, x, y, W, B.note_title, 30, 1, C_TEXT, DT_LEFT | DT_WORDBREAK) + S(16);
     y += card(draw, x, y, W, NULL, 0, 0, B.note_body, 19, C_ROW) + S(20);
     y += row_btn(draw, 0, 0, x, y, W, "OK", "start the game", 1) + S(16);
@@ -503,7 +505,7 @@ static void on_window(HWND h) {
     HMODULE u = GetModuleHandleA("user32.dll");
     void (WINAPI *noghost)(void) = u ? (void (WINAPI *)(void))(void *)GetProcAddress(u, "DisableProcessWindowsGhosting") : NULL;
     if (noghost) noghost();
-    int shaped = ddp_boot_shape(h);
+    int shaped = sym_guess_edition() >= 0 && ddp_boot_shape(h);    // an unknown build keeps the game's own window
     if (!shaped) {                                                 // the game's own window: 640x480, centred (what it does itself next)
         RECT r = { 0, 0, 640, 480 };
         SetWindowLongA(h, GWL_STYLE, WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX);
@@ -525,7 +527,8 @@ static void on_window(HWND h) {
         MsgWaitForMultipleObjects(0, NULL, FALSE, 10, QS_ALLINPUT);
     }
     B.hold = 0;
-    if (!plain) { LOCK; B.on = 0; canvas_free(); UNLOCK; ShowWindow(h, SW_HIDE); }   // the game's fullscreen setup takes over
+    // the game's fullscreen setup takes over; or no frame hook (an unknown build): no first frame would ever end the screens
+    if (!plain || exec_boot_failed()) { LOCK; B.on = 0; B.lock_shape = 0; canvas_free(); UNLOCK; ShowWindow(h, SW_HIDE); }
     bootui_mark("the game goes on (held %lu ms)", (unsigned long)(GetTickCount() - t0));
 }
 
@@ -676,9 +679,10 @@ int bootui_recover(int fails, const char *stage) {
     UNLOCK;
     return modal(SCR_RECOVER, 0);
 }
-void bootui_note(const char *title, const char *body) {
+void bootui_note(const char *head, const char *title, const char *body) {
     if (!window_up()) return;
     LOCK;
+    B.note_head = head;
     _snprintf(B.note_title, sizeof B.note_title, "%s", title); B.note_title[sizeof B.note_title - 1] = 0;
     _snprintf(B.note_body, sizeof B.note_body, "%s", body); B.note_body[sizeof B.note_body - 1] = 0;
     UNLOCK;

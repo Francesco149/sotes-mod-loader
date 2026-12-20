@@ -9,6 +9,7 @@
 #   4. setup      consent (declined by Esc, then accepted by the keyboard), progress, the failure note
 #   5. guard      two starts that never finished → the recovery screen → reset settings
 #   6. safe       Shift held during the loading screen: no mods
+#   7. unknown    a game build the loader has no tables for: a note, then the game's own title, no mods, not a failed start
 set -u
 cd "$(dirname "$0")/.."
 OUT=${1:-/tmp/sml-boot}; mkdir -p "$OUT"
@@ -76,5 +77,13 @@ frames 60; alive guard; has "guard: reset" "the player chose: reset"; has "guard
 echo "== 6 safe"; up --mods display --player
 logw "loading screen up" safe; DISPLAY=$(disp) xdotool keydown Shift_L; logw "safe boot — no mods" safe; DISPLAY=$(disp) xdotool keyup Shift_L
 frames 30; alive safe; hasnt "safe: no mod ran" "mod ok: display"
+
+echo "== 7 unknown"; up --mods display,dashboard --player --unknown-build --bootstate 2
+logw "is unknown to loader" unknown; logw "up (window" unknown; sleep 1; shot 7-note
+hasnt "unknown: no recovery question" "asking how to start"; key Return
+logw "[loader] done" unknown; for _ in $(seq 100); do grep -aq "Title Menu - SetNext" "$D/fs_boot.log" 2>/dev/null && break; sleep 0.1; done
+grep -aq "Title Menu - SetNext" "$D/fs_boot.log" && ok "unknown: the game reaches its title" || bad "unknown: no title"
+sleep 2; shot 7-title; hasnt "unknown: no mod ran" "mod ok:"
+[ "$(sed -n 's/^fails=//p' "$D/oss_boot.state" | tr -d '\r')" = 0 ] && ok "unknown: not a failed start" || bad "unknown: $(cat "$D/oss_boot.state")"
 $S down $R >/dev/null 2>&1
 [ $fails = 0 ] && echo "PASS  boot.sh (pictures: $OUT)" || { echo "FAIL  boot.sh: $fails"; exit 1; }
