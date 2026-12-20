@@ -30,6 +30,7 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 - **Release order:** `tools/release.py` → `gh release create` → `tools/release.py --registry` → commit + push sotes-mods.
 - **Owed:** launchers before 0.2.3 can't update themselves: Deck / Linux players need this one download by hand (say so in the notes).
   Windows has no self-update (new zip, as before).
+- Windows: fresh download of the released zip works (USER, 2026-12-20).
 
 ## 0.2.2 (released 2026-12-20): restart notice, coroutines + hooks
 
