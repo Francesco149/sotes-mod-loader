@@ -15,7 +15,7 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
-## 0.2.1 (2026-12-20, NOT released yet): Steam SE build 27429345, the Japanese event voices
+## 0.2.1 (released 2026-12-20): Steam SE build 27429345, the Japanese event voices
 
 **0.2.0 and older do nothing on this build**: new PE timestamps → `edition(header)=unknown`, executor not armed, 0 mods (the game
 itself runs).  What the update changed: OpenSummoners `docs/findings/game-editions-and-voice.md` (light recompile, all VAs moved, no
@@ -32,8 +32,8 @@ Build 24635888 is no longer recognised (Steam updates everyone).
   Deck EN (Game Mode): the same, wait 872 ms.  Deck JP not run.  `sandbox.lua` fails 3 `items.give` checks with the maximus Steam saves,
   also on 0.2.0 + the old build (the give of Bronze Sword is refused): the test or that save, not the build.
 - **Installed:** cutestation's Steam install and the Deck run 0.2.1 (old DLL: `C:\sml-win\backup\pre-27429345\`, `version.dll.v0.2.0`).
-- **Owed:** release 0.2.1 + wardrobe 0.3.1 (its preview's clip addresses; 0.3.0 reads the wrong ones on EN).  The registry's
-  unreleased `ennse_voice` entry has no purpose any more.
+- Released with it: wardrobe 0.3.1 (its preview's clip addresses; 0.3.0 reads the wrong ones on EN).  The never-released `ennse_voice`
+  registry entry is gone: the game ships the voices.
 - Backups: cold `archive/2026-12-12-sotes-se-build-24635888/`, `archive/2026-12-20-sotes-se-build-27429345/`.
 
 ## 0.2.0 (released 2026-12-11): fresh and broken installs, boot screens

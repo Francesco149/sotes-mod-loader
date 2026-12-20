@@ -183,7 +183,7 @@ them to the OS (no fresh-page faults), or cache decoded banks across entries.
 the library (Non-Steam).  Setup, per installed edition: `version.dll` + `realver.dll` (the prefix's, else Proton's
 `files/lib/wine/i386-windows/version.dll`; since 0.2 only a fallback), the prefix's `DllOverrides version=native,builtin` and
 `Direct3D renderer=no3d` per exe (`user.reg.oss-backup` once), `oss_bgm\` (ffmpeg), the Deck defaults in
-`oss_loader.cfg` if missing, the default mods (SE: every registry mod but `autoload` / `ennse_voice`; 2012: dashboard,
+`oss_loader.cfg` if missing, the default mods (SE: every registry mod but `autoload`; 2012: dashboard,
 trainer), a copy of itself + menu entry, the Steam shortcut (`shortcuts.vdf.oss-backup`; Steam reads it at start).
 Game Mode screen: Play English / Play Japanese (→ Steam's chooser) / Play the 2012 edition / Play stock / Mods / Settings
 (display, scaling, aspect, frame rate, vsync, music fix, renderer, rebuild music) / Update mods.  **Safe boot:** hold

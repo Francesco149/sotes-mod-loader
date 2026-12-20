@@ -65,7 +65,6 @@ pub fn is_classic(g: &GameDir) -> bool {
 /// The mods the setup installs: every mod of the sources with a release, except these.
 pub const SETUP_SKIP_MODS: &[&str] = &[
     "autoload",    // a dev tool (reloads mods on change)
-    "ennse_voice", // needs a file from the user (the voice bank)
 ];
 
 /// Per-user data dir: `~/.local/share/sotes-mod-loader` (XDG) / `%LOCALAPPDATA%\sotes-mod-loader`.

@@ -19,7 +19,7 @@ fn parses_the_real_sotes_mods_registry() {
     let reg = sml_core::registry::Registry::from_path(&path).expect("real registry should parse");
     assert_eq!(reg.source.name, "sotes-mods");
     // Every mod is listed, released or not (discoverability before a first loader release).
-    for id in ["autoload", "dashboard", "ennse_voice", "trainer"] {
+    for id in ["autoload", "dashboard", "trainer"] {
         assert!(reg.find(id).is_some(), "missing mod {id}");
     }
 }

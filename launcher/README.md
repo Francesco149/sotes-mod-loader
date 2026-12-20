@@ -44,7 +44,7 @@ Recettear loader's launcher (`core/src/steam.rs`, `core/src/bgm.rs`, `gui/src/{p
   `user.reg.oss-backup` once; only with the game closed) → the music
   fix's `oss_bgm/<fnv1a64>.ogg` (the WMA tracks carved out of the game's DLLs, encoded by the system `ffmpeg`, in
   parallel) → `oss_loader.cfg` handheld defaults if missing (`platform::DEFAULT_LOADER_CFG`) → every registry mod
-  except `autoload` / `ennse_voice` (never a downgrade) → self-install to `~/.local/share/sotes-mod-loader/`, a menu
+  except `autoload` (never a downgrade) → self-install to `~/.local/share/sotes-mod-loader/`, a menu
   entry, and the "Fortune Summoners Mods" Steam shortcut (`--gamemode`, our own artwork from
   `gui/assets/make_art.py`; backup `shortcuts.vdf.oss-backup` once). `--registry URL|PATH` overrides the sources.
   Nothing is ever written under the game's `user/` (Steam Cloud).
