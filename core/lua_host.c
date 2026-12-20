@@ -192,9 +192,17 @@ static void items_lua_init(lua_State *L) {
     exec_push_on_frame(L);
     if (lua_pcall(L, 9, 0, 0) != 0) { ml_log("[items] items.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
 }
-// mod.ui.native (api 1.14) — core/lua/options.lua: mod pages inside the game's own Options (SE editions); hooks arm
-// on the first page() call.
+// mod.ui.native (api 1.14) — core/lua/options.lua: mod pages inside the game's own Options (SE editions) + the restart
+// notice on Select Combat Voice; hooks arm on the first page() call, else at the first frame (as title.lua's).
 extern const char oss_lua_options[];
+static int g_options_install_ref = LUA_NOREF;
+static void options_install_deferred(void) {
+    if (g_options_install_ref == LUA_NOREF) return;
+    lua_rawgeti(g_L, LUA_REGISTRYINDEX, g_options_install_ref);
+    if (lua_pcall(g_L, 0, 2, 0) != 0) { ml_log("[options] hooks: %s", lua_tostring(g_L, -1)); lua_pop(g_L, 1); return; }
+    if (lua_isnil(g_L, -2)) ml_log("[options] not armed: %s", lua_tostring(g_L, -1) ? lua_tostring(g_L, -1) : "?");
+    lua_pop(g_L, 2);
+}
 static void options_lua_init(lua_State *L) {
     if (luaL_loadstring(L, oss_lua_options) != 0) { ml_log("[options] options.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); return; }
     hooks_push_table(L);
@@ -203,7 +211,26 @@ static void options_lua_init(lua_State *L) {
     lua_pushcfunction(L, l_title_log);
     ui_push_table(L);
     lua_pushcfunction(L, l_edition_tag);
-    if (lua_pcall(L, 6, 0, 0) != 0) { ml_log("[options] options.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
+    gb_push_lua(L);
+    if (lua_pcall(L, 7, 1, 0) != 0) { ml_log("[options] options.lua: %s", lua_tostring(L, -1)); lua_pop(L, 1); return; }
+    g_options_install_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+    exec_defer_fn(options_install_deferred);
+}
+// LuaJIT runs an FFI callback (every typed hook) on cts->L = the Lua thread that LAST used the FFI (lj_ccallback_enter).  A
+// coroutine that used it and yielded stays there: the next hooked engine function then ran on the sleeping coroutine's
+// stack — a hooked menu loop for as long as the menu was open ("cannot resume running coroutine", nav's world map painter,
+// 2026-12-20).  So after every resume / wrap the thread that resumed makes an FFI call itself, which puts it back
+// (ctype_cts(L)).  tests/coroutine_ffi.sh.
+static void coroutine_ffi_init(lua_State *L) {
+    static const char src[] =
+        "local typeof = require('ffi').typeof\n"
+        "local int, create, resume = typeof('int'), coroutine.create, coroutine.resume\n"
+        "local function back(...) typeof(int) return ... end\n"
+        "local function check(ok, ...) if not ok then error((...), 0) end return ... end\n"
+        "function coroutine.resume(...) return back(resume(...)) end\n"
+        "function coroutine.wrap(f) local co = create(f)\n"
+        "  return function(...) return check(back(resume(co, ...))) end end\n";
+    if (luaL_loadstring(L, src) != 0 || lua_pcall(L, 0, 0, 0) != 0) { ml_log("[lua] coroutine wrap: %s", lua_tostring(L, -1)); lua_pop(L, 1); }
 }
 // Pure-Lua shared modules (core/lua/fs.lua → mod.fs + mod.steam, core/lua/image.lua → mod.image): each chunk is
 // called once with (log) and returns a table of {name = module}; every mod's `mod` table gets the same modules.
@@ -425,6 +452,7 @@ int lh_init(void) {
     // Belt-and-suspenders: the lib is already built with LUAJIT_DISABLE_JIT, but
     // force the engine off at runtime too so no path ever JIT-compiles.
     luaJIT_setmode(g_L, 0, LUAJIT_MODE_ENGINE | LUAJIT_MODE_OFF);
+    coroutine_ffi_init(g_L);    // before any hook or mod
 
     mem_init();                 // host base / PE ImageBase / ASLR delta
     mem_install_lua(g_L);       // the shared mod.mem table

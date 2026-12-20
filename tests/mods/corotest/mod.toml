@@ -1,0 +1,11 @@
+[mod]
+id          = "corotest"
+name        = "Coroutine test"
+version     = "0.0.1"
+description = "tests/coroutine_ffi.sh: a coroutine that uses FFI and yields every frame."
+authors     = ["Francesco149"]
+target_games = ["sotes_en"]
+render_only = true
+
+[loader]
+api         = "1.16"
