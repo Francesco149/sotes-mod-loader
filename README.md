@@ -22,17 +22,18 @@ package-manager style from git-repo sources.
   across the whole width.
 - **High refresh rate**: smooth movement at 120–240 Hz, with the game's speed and animation timing unchanged.
 - **Window**: borderless or windowed, any window size that fits, pixel-perfect / sharp / smooth scaling, VSync.
-- **Wardrobe**: new colours for Arche, Sana and Stella, by region or as a whole outfit.
 - **Navigator**: the next area, an arrow, a minimap, hints and solutions on request, a world map.
-- **Recettear crossover**: a shop to run behind Arche's family shop, 42 new items, and the Hall of Trials, a dungeon that
-  is a new maze on every visit.
-- **Trainer**: god mode, gold, items, warps, spawning.
+- **Wardrobe**: new colours for Arche, Sana and Stella, by region or as a whole outfit.
 - **Steam Deck / Linux**: the music and the controls fixed under Proton, 16:10, full speed, a Game Mode screen.
 - **Faster magic circles** on every system: the loader draws them itself instead of through slow GDI calls.
 - **Voices**: with the additional battle voices on, the game's own bug that mutes monster sounds is fixed.
 - **Safe starts**: a loading screen, a start without mods (hold Shift, or L1 on a pad), and fixes offered after two
   failed starts. A game build the loader doesn't know starts without mods instead of breaking.
 - **The launcher** installs, updates and repairs everything in one go. It checks every download against its pinned hash.
+- **Trainer**: god mode, gold, items, warps, spawning.
+- *Experimental:* **Test Room**, a demo room for modders with new characters and a monster.
+- *Experimental:* **Recettear crossover**, a shop to run behind Arche's family shop, 42 new items, and the Hall of Trials, a
+  dungeon that is a new maze on every visit.
 
 **For modders** ([`docs/MOD-FORMAT.md`](docs/MOD-FORMAT.md)):
 

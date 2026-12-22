@@ -3,21 +3,21 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SotES Mod Loader — widescreen, high refresh, wardrobe, a Recettear crossover, Steam Deck — Fortune Summoners</title>
-<meta name="description" content="Free, open-source mods for Fortune Summoners: Secret of the Elemental Stone (Steam): widescreen, high refresh rate, a wardrobe for the party, a navigator with a world map, a Recettear crossover shop and dungeon, and Steam Deck support with the music fixed.">
+<title>SotES Mod Loader — widescreen, high refresh, navigator, wardrobe, Steam Deck — Fortune Summoners</title>
+<meta name="description" content="Free, open-source mods for Fortune Summoners: Secret of the Elemental Stone (Steam): widescreen, high refresh rate, a navigator with a world map, a wardrobe for the party, Steam Deck support with the music fixed, and an experimental Recettear crossover.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 
 <div id="top">
   <h1>SotES Mod Loader <small>&amp; the mods built on it</small></h1>
-  <p class="tag">Widescreen, high refresh rate, a wardrobe for Arche, Sana and Stella, a navigator with a world
-  map, a <i>Recettear</i> crossover shop and dungeon, and the Steam Deck &mdash; for the Steam release of
+  <p class="tag">Widescreen, high refresh rate, a navigator with a world map, a wardrobe for Arche, Sana and
+  Stella, and a Steam Deck version that works &mdash; plus an experimental <i>Recettear</i> crossover. For the Steam release of
   <i>Fortune Summoners: Secret of the Elemental Stone</i>. Free and open source. The game's exe and your saves are
   never modified.</p>
   <div class="meta">
-    <b>Loader</b> 0.2.3 &middot; <b>mods</b>: display 0.1.2, wardrobe 0.3.1, nav 0.1.1, recettear 0.4.1, trainer 0.2.0,
-    dashboard 1.0.1, autoload 1.0.0, testroom 0.4.1 &middot; <b>updated</b> 2026-12-22 &middot;
+    <b>Loader</b> 0.2.3 &middot; <b>mods</b>: display 0.1.2, nav 0.1.1, wardrobe 0.3.1, dashboard 1.0.1,
+    autoload 1.0.0, trainer 0.2.0, testroom 0.4.1, recettear 0.4.1 &middot; <b>updated</b> 2026-12-22 &middot;
     <a href="https://github.com/Francesco149/sotes-mod-loader">loader source</a> &middot;
     <a href="https://github.com/Francesco149/sotes-mods">mods source</a> &middot; MIT
   </div>
@@ -33,13 +33,13 @@
       <li><a href="#install">Install</a>
         <ul><li><a href="#windows">Windows</a></li><li><a href="#deck-install">Steam Deck / Linux</a></li></ul></li>
       <li><a href="#display">Display</a></li>
-      <li><a href="#wardrobe">Wardrobe</a></li>
       <li><a href="#nav">Navigator</a></li>
-      <li><a href="#recettear">Recettear crossover</a>
-        <ul><li><a href="#hall">Hall of Trials</a></li></ul></li>
-      <li><a href="#tools">Trainer &amp; tools</a></li>
+      <li><a href="#wardrobe">Wardrobe</a></li>
       <li><a href="#deck">Steam Deck</a></li>
+      <li><a href="#tools">Trainer &amp; tools</a></li>
       <li><a href="#modding">Writing mods</a></li>
+      <li><a href="#experimental">Experimental</a>
+        <ul><li><a href="#testroom">Test Room</a></li><li><a href="#recettear">Recettear crossover</a></li></ul></li>
       <li><a href="#faq">FAQ &amp; known issues</a></li>
       <li><a href="#feedback">Feedback</a></li>
     </ul>
@@ -73,13 +73,14 @@
 <tr><th>part</th><th>in short</th></tr>
 <tr><td><a href="#display">Display</a></td><td>Widescreen (16:10, 16:9, 21:9 or your screen's shape) drawn by the game itself, frame rates above 60,
   borderless or windowed, three kinds of scaling, movable HUD.</td></tr>
-<tr><td><a href="#wardrobe">Wardrobe</a></td><td>New colours for Arche, Sana and Stella: six regions each, or one of eight whole outfits.</td></tr>
 <tr><td><a href="#nav">Navigator</a></td><td>Where to go next, a minimap of every room, hints and solutions when you ask, a world map.</td></tr>
-<tr><td><a href="#recettear">Recettear crossover</a></td><td>A shop to run behind Arche's family shop, with haggling, a loan, 42 new items, and a
-  five-floor dungeon that is different on every visit.</td></tr>
-<tr><td><a href="#tools">Trainer &amp; tools</a></td><td>Cheats and a sandbox, the loader's own panel, straight into a save, a demo room for modders.</td></tr>
+<tr><td><a href="#wardrobe">Wardrobe</a></td><td>New colours for Arche, Sana and Stella: six regions each, or one of eight whole outfits.</td></tr>
 <tr><td><a href="#deck">Steam Deck</a></td><td>Working music and controls, 16:10, full speed, a launcher made for Game Mode.</td></tr>
+<tr><td><a href="#tools">Trainer &amp; tools</a></td><td>Cheats and a sandbox, the loader's own panel, straight into a save.</td></tr>
 <tr><td><a href="#modding">The loader</a></td><td>Lua and native mods, new rooms, characters, items and menu pages, without touching the game's files.</td></tr>
+<tr><td><a href="#testroom">Test Room</a> <i>(experimental)</i></td><td>A demo room for modders: new rooms, characters and a monster made with the loader.</td></tr>
+<tr><td><a href="#recettear">Recettear crossover</a> <i>(experimental)</i></td><td>A shop to run behind Arche's family shop, with haggling, a loan, 42 new items, and a
+  five-floor dungeon that is different on every visit.</td></tr>
 </table>
 
 <!-- ============================================================ -->
@@ -153,22 +154,7 @@ choice lists, help line and buttons. Every setting is kept between sessions.</p>
 </div>
 
 <!-- ============================================================ -->
-<h2 id="wardrobe"><span class="n">4.</span> Wardrobe <span class="n" style="font-size:13px">&mdash; mod <code>wardrobe</code></span></h2>
-
-<p>Recolour Arche, Sana and Stella from a <b>Wardrobe</b> page in the game's own Options. The character stands on the
-page and changes as you step through the colours.</p>
-<ul class="tight">
-  <li><b>Six regions each</b>: hair, eyes, headwear, clothes, accent and boots. The accent is Arche's cape, Sana's sleeves,
-    the front of Stella's skirt.</li>
-  <li><b>12 hair colours, 8 eye colours, 12 fabric colours</b>, each next to <i>Original</i>.</li>
-  <li><b>Eight presets</b> for a whole outfit at once: Original, Crimson, Midnight, Forest, Snow, Sakura, Ocean, Sunflower.</li>
-  <li><b>Everywhere in the field</b>: walking, sword swings, even the pyjamas. The sprites are recoloured from your own game
-    files as they load, and the artwork's shading is kept.</li>
-  <li>Portraits (the HUD face, dialogue pictures) keep their original colours.</li>
-</ul>
-
-<!-- ============================================================ -->
-<h2 id="nav"><span class="n">5.</span> Navigator <span class="n" style="font-size:13px">&mdash; mod <code>nav</code></span></h2>
+<h2 id="nav"><span class="n">4.</span> Navigator <span class="n" style="font-size:13px">&mdash; mod <code>nav</code></span></h2>
 
 <p>Never get lost, and no spoilers unless you ask. The route comes from full verified playthroughs of the game and
 follows your own save's story progress, from the first day to the end.</p>
@@ -185,58 +171,22 @@ follows your own save's story progress, from the first day to the end.</p>
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="recettear"><span class="n">6.</span> Recettear: Tonkiness Branch <span class="n" style="font-size:13px">&mdash; mod <code>recettear</code></span></h2>
+<h2 id="wardrobe"><span class="n">5.</span> Wardrobe <span class="n" style="font-size:13px">&mdash; mod <code>wardrobe</code></span></h2>
 
-<p>A crossover with <i>Recettear: An Item Shop's Tale</i>. Recette and Tear open a branch of their item shop in the
-storeroom behind Arche's family shop. Optional, never in the story's way.</p>
+<p>Recolour Arche, Sana and Stella from a <b>Wardrobe</b> page in the game's own Options. The character stands on the
+page and changes as you step through the colours.</p>
 <ul class="tight">
-  <li><b>Wholesale</b>: order stock from Tear by category.</li>
-  <li><b>The counter</b>: customers walk in and pick something from your shelves, and you name a price. Under their limit
-    it sells, a little over gets a counter-offer, far over and they walk out.</li>
-  <li><b>Combos</b>: sales on your first price build one, and it multiplies your merchant experience.</li>
-  <li><b>Six merchant levels and eight kinds of customer</b>, from a little girl with pocket money to Louie, Charme and
-    Alouette. Each has a budget, a patience and favourite goods, and the richer ones come as you level up.</li>
-  <li><b>The loan</b>: pay the branch's debt off in instalments.</li>
-  <li><b>42 of Recettear's items</b> as real items of this game: weapons, armour, charms, herbs and more, with their own
-    names, numbers and icons. You can equip, use, drop and save them like any other.</li>
-  <li><b>New rooms, characters and monsters</b>: a new door in the storeroom, the shop, and a cellar whose slimes and mushrooms fight
-    and drop loot. Recette, Tear and the customers have their own sprites and portraits, and the branch has Recettear's shop music.</li>
-  <li><b>Built from the game's own pieces</b>: its map loader, bodies and AI, dialogue box, choice lists and save files.</li>
-</ul>
-<p>Customers come back after you have been out visiting other rooms, so the shop runs alongside the story.</p>
-<p class="note"><b>You need your own copy of Recettear</b> (Steam). On first start the mod asks; if you agree it
-converts the sprites, portraits and music it needs from your copy (about 25 s). None of it ships with the mod.</p>
-
-<h3 id="hall">The Hall of Trials</h3>
-<p>Recettear's first dungeon, rebuilt as side-scrolling floors of this game. Recette sends you in from the shop.</p>
-<ul class="tight">
-  <li><b>A new maze on every visit</b>: chambers joined by doorways, and by shafts you climb on jump-through ledges.</li>
-  <li><b>Five floors</b>: two of brick halls, two of caves, then the vault. A magic circle leads from each floor to the next, and
-    the last one leads home.</li>
-  <li><b>Recettear's monsters</b>: green and red slimes, kobolds and green ropers, as strong relative to each other as in Recettear, and
-    stronger the deeper you go.</li>
-  <li><b>Recettear's treasure</b> in the game's own chests, in the maze's dead ends: more and better further down.</li>
-  <li><b>Its rule when the party falls</b>: everything found down there is lost except one item, which Tear carries out.</li>
-  <li><b>Back at the branch</b>, your finds go on the shelves, and customers like them.</li>
+  <li><b>Six regions each</b>: hair, eyes, headwear, clothes, accent and boots. The accent is Arche's cape, Sana's sleeves,
+    the front of Stella's skirt.</li>
+  <li><b>12 hair colours, 8 eye colours, 12 fabric colours</b>, each next to <i>Original</i>.</li>
+  <li><b>Eight presets</b> for a whole outfit at once: Original, Crimson, Midnight, Forest, Snow, Sakura, Ocean, Sunflower.</li>
+  <li><b>Everywhere in the field</b>: walking, sword swings, even the pyjamas. The sprites are recoloured from your own game
+    files as they load, and the artwork's shading is kept.</li>
+  <li>Portraits (the HUD face, dialogue pictures) keep their original colours.</li>
 </ul>
 
 <!-- ============================================================ -->
-<h2 id="tools"><span class="n">7.</span> Trainer &amp; tools</h2>
-<table>
-<tr><th>mod</th><th>what it does</th></tr>
-<tr><td><code>trainer</code> 0.2.0</td><td>Cheats and a sandbox for every edition: god mode, heal, gold, dialogue skip, teleport to
-  the cursor (<kbd>F7</kbd>), warp to any room (searchable list), give any item, spawn any character &mdash; each through the
-  game's own mechanics.</td></tr>
-<tr><td><code>dashboard</code> 1.0.1</td><td>The loader's panel (<kbd>F10</kbd>): every built-in module with an on / off switch,
-  live readouts.</td></tr>
-<tr><td><code>autoload</code> 1.0.0</td><td>Skip the title straight into a save.</td></tr>
-<tr><td><code>testroom</code> 0.4.1</td><td>The proof of concept for new content: a door in Arche's house to the Mod Hall, where each
-  character shows off one system (shop, inn, storage, books, warps, a quiz, synthesized sounds, an arena), plus Bit, a new
-  character with the mod's own sprite sheet, and the Glitch Cube, a new monster that teleports and splits.</td></tr>
-</table>
-
-<!-- ============================================================ -->
-<h2 id="deck"><span class="n">8.</span> Steam Deck</h2>
+<h2 id="deck"><span class="n">6.</span> Steam Deck</h2>
 
 <p>Both Steam editions run under Proton with the loader (a Wine DLL override, no launch options). The stock game is
 not playable on the Deck as it is; with the loader:</p>
@@ -259,7 +209,19 @@ not playable on the Deck as it is; with the loader:</p>
 <p>Measurements and the details: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/master/docs/STEAMDECK.md">docs/STEAMDECK.md</a>.</p>
 
 <!-- ============================================================ -->
-<h2 id="modding"><span class="n">9.</span> The loader &amp; writing mods</h2>
+<h2 id="tools"><span class="n">7.</span> Trainer &amp; tools</h2>
+<table>
+<tr><th>mod</th><th>what it does</th></tr>
+<tr><td><code>trainer</code> 0.2.0</td><td>Cheats and a sandbox for every edition: god mode, heal, gold, dialogue skip, teleport to
+  the cursor (<kbd>F7</kbd>), warp to any room (searchable list), give any item, spawn any character &mdash; each through the
+  game's own mechanics.</td></tr>
+<tr><td><code>dashboard</code> 1.0.1</td><td>The loader's panel (<kbd>F10</kbd>): every built-in module with an on / off switch,
+  live readouts.</td></tr>
+<tr><td><code>autoload</code> 1.0.0</td><td>Skip the title straight into a save.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="modding"><span class="n">8.</span> The loader &amp; writing mods</h2>
 
 <p>A stability-first native mod loader: a drop-in <code>version.dll</code> beside the game exe (the exe is never
 modified), hosting <b>LuaJIT</b> mods and native DLL mods, on the English 2012 release and the Special Edition (EN
@@ -282,6 +244,55 @@ Start here: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/maste
 <a href="https://github.com/Francesco149/sotes-mods/tree/master/mods">sotes-mods</a> (each a small folder of Lua).</p>
 
 <!-- ============================================================ -->
+<h2 id="experimental"><span class="n">9.</span> Experimental</h2>
+
+<p>New content instead of enhancements: what the loader can add to the game. Both are optional.</p>
+
+<h3 id="testroom">Test Room <span class="mod">testroom</span></h3>
+<p>The proof of concept for new content. Not picked by the setup; install it from the launcher.</p>
+<ul class="tight">
+  <li><b>The Mod Hall</b>: a door in Arche's house leads to a new room, where each character shows off one system: shop, inn,
+    storage, books, warps, a quiz, synthesized sounds, an arena.</li>
+  <li><b>Bit</b>: a new character with the mod's own sprite sheet, a patrol and a dance.</li>
+  <li><b>The Glitch Cube</b>: a new monster that teleports, and splits when it dies.</li>
+</ul>
+
+<h3 id="recettear">Recettear: Tonkiness Branch <span class="mod">recettear</span></h3>
+
+<p>A crossover with <i>Recettear: An Item Shop's Tale</i>. Recette and Tear open a branch of their item shop in the
+storeroom behind Arche's family shop. Optional, never in the story's way.</p>
+<ul class="tight">
+  <li><b>Wholesale</b>: order stock from Tear by category.</li>
+  <li><b>The counter</b>: customers walk in and pick something from your shelves, and you name a price. Under their limit
+    it sells, a little over gets a counter-offer, far over and they walk out.</li>
+  <li><b>Combos</b>: sales on your first price build one, and it multiplies your merchant experience.</li>
+  <li><b>Six merchant levels and eight kinds of customer</b>, from a little girl with pocket money to Louie, Charme and
+    Alouette. Each has a budget, a patience and favourite goods, and the richer ones come as you level up.</li>
+  <li><b>The loan</b>: pay the branch's debt off in instalments.</li>
+  <li><b>42 of Recettear's items</b> as real items of this game: weapons, armour, charms, herbs and more, with their own
+    names, numbers and icons. You can equip, use, drop and save them like any other.</li>
+  <li><b>New rooms, characters and monsters</b>: a new door in the storeroom, the shop, and a cellar whose slimes and mushrooms fight
+    and drop loot. Recette, Tear and the customers have their own sprites and portraits, and the branch has Recettear's shop music.</li>
+  <li><b>Built from the game's own pieces</b>: its map loader, bodies and AI, dialogue box, choice lists and save files.</li>
+</ul>
+<p>Customers come back after you have been out visiting other rooms, so the shop runs alongside the story.</p>
+<p class="note"><b>You need your own copy of Recettear</b> (Steam). On first start the mod asks; if you agree it
+converts the sprites, portraits and music it needs from your copy (about 25 s). None of it ships with the mod.</p>
+
+<h4 id="hall">The Hall of Trials</h4>
+<p>Recettear's first dungeon, rebuilt as side-scrolling floors of this game. Recette sends you in from the shop.</p>
+<ul class="tight">
+  <li><b>A new maze on every visit</b>: chambers joined by doorways, and by shafts you climb on jump-through ledges.</li>
+  <li><b>Five floors</b>: two of brick halls, two of caves, then the vault. A magic circle leads from each floor to the next, and
+    the last one leads home.</li>
+  <li><b>Recettear's monsters</b>: green and red slimes, kobolds and green ropers, as strong relative to each other as in Recettear, and
+    stronger the deeper you go.</li>
+  <li><b>Recettear's treasure</b> in the game's own chests, in the maze's dead ends: more and better further down.</li>
+  <li><b>Its rule when the party falls</b>: everything found down there is lost except one item, which Tear carries out.</li>
+  <li><b>Back at the branch</b>, your finds go on the shelves, and customers like them.</li>
+</ul>
+
+<!-- ============================================================ -->
 <h2 id="faq"><span class="n">10.</span> FAQ &amp; known issues</h2>
 <dl>
   <dt><b>Will it touch my saves?</b></dt>
@@ -295,10 +306,10 @@ Start here: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/maste
     without mods. After two failed starts the game offers the fixes itself. Then please <a href="#feedback">open an issue</a> with <code>oss_modloader.log</code> from the game folder.</dd>
   <dt><b>Known issues</b></dt>
   <dd><ul class="tight">
-    <li>Recettear crossover: customers and Recette's cast walk and talk but don't fight alongside you; the haggling
-      follows Recettear's idea with its own numbers.</li>
     <li>Under Wine the dialogue text can look unevenly spaced (Wine's rendering of the game's font).</li>
     <li>On the Deck, wild fights can still dip briefly below 60 fps.</li>
+    <li>Recettear crossover: customers and Recette's cast walk and talk but don't fight alongside you; the haggling
+      follows Recettear's idea with its own numbers.</li>
   </ul></dd>
 </dl>
 
