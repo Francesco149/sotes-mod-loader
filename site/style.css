@@ -1,5 +1,5 @@
-/* Recettear Mod Loader — a plain static page.  No scripts, no web fonts, no framework. */
-html { background: #e9dcc0 url("img/paper.jpg"); }
+/* A plain static page.  No scripts, no web fonts, no framework, no pictures. */
+html { background: #e9dcc0; }
 body {
   margin: 0 auto; padding: 18px 12px 40px; max-width: 980px;
   font: 15px/1.5 Georgia, "Palatino Linotype", "Book Antiqua", Palatino, serif;
@@ -73,23 +73,10 @@ hr { border: 0; border-top: 1px dashed #a8885a; margin: 22px 0; clear: both; }
 }
 .dl:hover { background: #a85e18; }
 
-/* video */
-.video { border: 3px double #7a5225; background: #1b140c; padding: 6px; }
-.video video { display: block; width: 100%; height: auto; background: #000; }
-.video p { color: #e8d8b4; font-size: 13px; margin: 5px 2px 0; }
-.video p a { color: #f2c45a; }
-
-/* screenshots: floated figures with a caption, alternating sides */
-figure { margin: 4px 0 10px; border: 1px solid #8f6a3a; background: #fffaf0; padding: 4px; box-shadow: 2px 2px 0 #c9b083; }
-figure img { display: block; width: 100%; height: auto; }
-figcaption { font: 11px/1.4 Verdana, Tahoma, sans-serif; color: #6d5434; padding: 4px 2px 1px; }
-figure.r { float: right; width: 52%; margin-left: 16px; }
-figure.l { float: left; width: 52%; margin-right: 16px; }
-figure.w { width: auto; }
-figure.half { width: 47%; display: inline-block; vertical-align: top; margin-right: 1.5%; }
-.clear { clear: both; }
-.pair { display: flex; gap: 10px; }
-.pair figure { flex: 1; }
+/* feature cards, two to a row */
+.feats { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 12px; }
+.feats > div { flex: 1 1 300px; border: 1px solid #8f6a3a; background: #fffaf0; padding: 4px 12px 2px; box-shadow: 2px 2px 0 #c9b083; }
+.feats h4 { margin: 4px 0 2px; }
 
 /* tables */
 table { border-collapse: collapse; width: 100%; font: 12px/1.4 Verdana, Tahoma, sans-serif; margin: 8px 0 12px; background: #fffaf0; }
@@ -112,6 +99,4 @@ ul.tight li { margin: 2px 0; }
 @media (max-width: 760px) {
   #wrap { display: block; }
   #menu { position: static; }
-  figure.r, figure.l, figure.half { float: none; width: auto; margin: 6px 0 10px; display: block; }
-  .pair { display: block; }
 }

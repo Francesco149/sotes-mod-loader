@@ -11,13 +11,39 @@ package-manager style from git-repo sources.
 > **North star: a bad mod can't crash the game, and two mods can't clobber each other.**
 > Everything is subordinate to that. See [`docs/DESIGN.md`](docs/DESIGN.md).
 
-**Website:** [francesco149.github.io/sotes-mod-loader](https://francesco149.github.io/sotes-mod-loader/) — install, the showcase video, every mod with screenshots, the Steam Deck.
+**Website:** [francesco149.github.io/sotes-mod-loader](https://francesco149.github.io/sotes-mod-loader/) — install, every mod's features, the Steam Deck, FAQ.
 
-## Showcase
+## Features
 
-See what mods built on this loader look like — new rooms, characters, portraits, monsters and a whole
-shop-keeping side game, with screenshots and notes on how each piece is injected:
-**[sotes-mods → Showcase](https://github.com/Francesco149/sotes-mods#showcase)**.
+**For players** (the mods live in [sotes-mods](https://github.com/Francesco149/sotes-mods), each with its own feature list there):
+
+- **Widescreen** drawn by the game itself: 16:10, 16:9, 21:9 or the screen's own shape. More of the world at the sides,
+  the HUD at the edges (or anywhere back to the 4:3 frame), menus, boxes and the title centred, fades and cutscene bars
+  across the whole width.
+- **High refresh rate**: smooth movement at 120–240 Hz, with the game's speed and animation timing unchanged.
+- **Window**: borderless or windowed, any window size that fits, pixel-perfect / sharp / smooth scaling, VSync.
+- **Wardrobe**: new colours for Arche, Sana and Stella, by region or as a whole outfit.
+- **Navigator**: the next area, an arrow, a minimap, hints and solutions on request, a world map.
+- **Recettear crossover**: a shop to run behind Arche's family shop, 42 new items, and the Hall of Trials, a dungeon that
+  is a new maze on every visit.
+- **Trainer**: god mode, gold, items, warps, spawning.
+- **Steam Deck / Linux**: the music and the controls fixed under Proton, 16:10, full speed, a Game Mode screen.
+- **Faster magic circles** on every system: the loader draws them itself instead of through slow GDI calls.
+- **Voices**: with the additional battle voices on, the game's own bug that mutes monster sounds is fixed.
+- **Safe starts**: a loading screen, a start without mods (hold Shift, or L1 on a pad), and fixes offered after two
+  failed starts. A game build the loader doesn't know starts without mods instead of breaking.
+- **The launcher** installs, updates and repairs everything in one go. It checks every download against its pinned hash.
+
+**For modders** ([`docs/MOD-FORMAT.md`](docs/MOD-FORMAT.md)):
+
+- Lua mods (LuaJIT) with per-mod isolation, and native DLL mods over a small C ABI, including an early-boot phase.
+- A chained hook registry (observers and typed hooks), so several mods can hook the same function.
+- Game bindings: party and stats, items and gold, story flags, maps and warps, actors, dialogue, saves, sound, camera.
+- New content: rooms, characters, monsters, items, sprites, portraits, sounds, and event scripts that run the game's own
+  messages, choices, shops, inns, storage and books.
+- Native UI: pages inside the game's own Options, plus ImGui panels (`F10`).
+- A graphics layer for drawing on the frame, keyboard and pad input, settings with a schema the launcher renders.
+- One API over three editions (2012 English, Special Edition English and Japanese): symbols are verified per build.
 
 ## Status — P0–P5 done (rolling checkpoint: [`docs/HANDOFF.md`](docs/HANDOFF.md))
 
@@ -70,7 +96,7 @@ nix develop --command make -C core        # -> build/version.dll
 **Players:** the [latest release](https://github.com/Francesco149/sotes-mod-loader/releases/latest) —
 Windows: `sotes-mod-loader.zip` (= `sotes-mod-loader-<version>.zip`; unzip anywhere, run `sotes-launcher.exe` → *Install* → *Play*: the loader, the mods and good
 settings in one go; an older or broken install gets *Update and repair*); Steam Deck / Linux: `FortuneSummonersModLauncher` (double-click in Desktop Mode → *Install Fortune
-Summoners Mods*).  Step by step with pictures: the [website](https://francesco149.github.io/sotes-mod-loader/).
+Summoners Mods*).  Step by step: the [website](https://francesco149.github.io/sotes-mod-loader/).
 Release build: `tools/release.py` (both downloads; `--smoke --game DIR --registry URL --install ID --proxy --launch`
 runs the launcher's install path headless for a release check).
 

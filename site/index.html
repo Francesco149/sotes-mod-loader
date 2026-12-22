@@ -11,13 +11,13 @@
 
 <div id="top">
   <h1>SotES Mod Loader <small>&amp; the mods built on it</small></h1>
-  <p class="tag">Widescreen, high refresh rate, a wardrobe for Arche, Sana and Stella, a navigator with a hand-painted
-  world map, a <i>Recettear</i> crossover shop and dungeon, and the Steam Deck &mdash; for the Steam release of
+  <p class="tag">Widescreen, high refresh rate, a wardrobe for Arche, Sana and Stella, a navigator with a world
+  map, a <i>Recettear</i> crossover shop and dungeon, and the Steam Deck &mdash; for the Steam release of
   <i>Fortune Summoners: Secret of the Elemental Stone</i>. Free and open source. The game's exe and your saves are
   never modified.</p>
   <div class="meta">
     <b>Loader</b> 0.2.3 &middot; <b>mods</b>: display 0.1.2, wardrobe 0.3.1, nav 0.1.1, recettear 0.4.1, trainer 0.2.0,
-    dashboard 1.0.1, autoload 1.0.0, testroom 0.4.1 &middot; <b>updated</b> 2026-12-20 &middot;
+    dashboard 1.0.1, autoload 1.0.0, testroom 0.4.1 &middot; <b>updated</b> 2026-12-22 &middot;
     <a href="https://github.com/Francesco149/sotes-mod-loader">loader source</a> &middot;
     <a href="https://github.com/Francesco149/sotes-mods">mods source</a> &middot; MIT
   </div>
@@ -29,9 +29,9 @@
   <div class="box">
     <h3>On this page</h3>
     <ul>
+      <li><a href="#features">Features</a></li>
       <li><a href="#install">Install</a>
         <ul><li><a href="#windows">Windows</a></li><li><a href="#deck-install">Steam Deck / Linux</a></li></ul></li>
-      <li><a href="#video">Showcase video</a></li>
       <li><a href="#display">Display</a></li>
       <li><a href="#wardrobe">Wardrobe</a></li>
       <li><a href="#nav">Navigator</a></li>
@@ -68,7 +68,22 @@
 </div>
 
 <!-- ============================================================ -->
-<h2 id="install"><span class="n">1.</span> Install</h2>
+<h2 id="features"><span class="n">1.</span> Features</h2>
+<table>
+<tr><th>part</th><th>in short</th></tr>
+<tr><td><a href="#display">Display</a></td><td>Widescreen (16:10, 16:9, 21:9 or your screen's shape) drawn by the game itself, frame rates above 60,
+  borderless or windowed, three kinds of scaling, movable HUD.</td></tr>
+<tr><td><a href="#wardrobe">Wardrobe</a></td><td>New colours for Arche, Sana and Stella: six regions each, or one of eight whole outfits.</td></tr>
+<tr><td><a href="#nav">Navigator</a></td><td>Where to go next, a minimap of every room, hints and solutions when you ask, a world map.</td></tr>
+<tr><td><a href="#recettear">Recettear crossover</a></td><td>A shop to run behind Arche's family shop, with haggling, a loan, 42 new items, and a
+  five-floor dungeon that is different on every visit.</td></tr>
+<tr><td><a href="#tools">Trainer &amp; tools</a></td><td>Cheats and a sandbox, the loader's own panel, straight into a save, a demo room for modders.</td></tr>
+<tr><td><a href="#deck">Steam Deck</a></td><td>Working music and controls, 16:10, full speed, a launcher made for Game Mode.</td></tr>
+<tr><td><a href="#modding">The loader</a></td><td>Lua and native mods, new rooms, characters, items and menu pages, without touching the game's files.</td></tr>
+</table>
+
+<!-- ============================================================ -->
+<h2 id="install"><span class="n">2.</span> Install</h2>
 
 <div class="steps">
 <div id="windows">
@@ -103,122 +118,126 @@ right after <i>Graphics Settings</i>: Display Settings and Wardrobe. With the Na
 map, <kbd>H</kbd> asks for a hint (on a pad: L3 and View). <kbd>F10</kbd> opens the mods' panels.</p>
 
 <!-- ============================================================ -->
-<h2 id="video"><span class="n">2.</span> Showcase video</h2>
-
-<div class="video">
-  <video controls preload="metadata" poster="img/poster.jpg">
-    <source src="media/showcase-av1.mp4" type='video/mp4; codecs="av01.0.09M.08"'>
-    <source src="media/showcase-h264.mp4" type="video/mp4">
-  </video>
-  <p>Every mod in the real game, 1920&times;1080 at 60 fps, with the Steam Deck near the end. Captured by scripted runs
-  of the retail exe; the high-refresh part and the Deck part are phone recordings. Music: the game's own Loch Carudale
-  theme. Pixel-sharp encode (AV1, with an H.264 copy for browsers without AV1).</p>
-</div>
-
-<!-- ============================================================ -->
 <h2 id="display"><span class="n">3.</span> Display <span class="n" style="font-size:13px">&mdash; mod <code>display</code></span></h2>
 
-<figure class="r"><a href="img/display-page.jpg"><img src="img/display-page.jpg" alt="Display Settings page"></a>
-<figcaption>Display Settings, a page in the game's own Options: same frame, cursor, choice lists and buttons.</figcaption></figure>
-<p><b>Widescreen</b> &mdash; 16:10, 16:9, 21:9 or your screen's own shape. The game itself draws the wider view: more
-of every room at the sides, the HUD at the screen's edges (or anywhere back to the 4:3 frame), menus, message boxes
-and the title kept in the middle, fades and cutscene bars across the whole width. Switches live.</p>
-<p><b>High refresh rate</b> &mdash; above 60 fps, up to your screen's refresh: each picture is drawn between the last
-two game ticks, so scrolling and movement are smooth on 120 / 144 / 240 Hz screens while the game keeps its own speed
-and its animations their own timing.</p>
-<p><b>Window</b> &mdash; borderless at your screen&rsquo;s shape and refresh rate out of the box, or a window; window size, pixel-perfect / sharp / smooth scaling, VSync. Kept
-between sessions.</p>
-<div class="clear"></div>
-<div class="pair">
-<figure><a href="img/widescreen-field.jpg"><img src="img/widescreen-field.jpg" alt="16:9 in the field"></a>
-<figcaption>16:9: the room drawn wider, the HUD at the edges.</figcaption></figure>
-<figure><a href="img/widescreen-menu.jpg"><img src="img/widescreen-menu.jpg" alt="Menu in widescreen"></a>
-<figcaption>Menus and boxes stay centred.</figcaption></figure>
+<p>A <b>Display Settings</b> page in the game's own Options, right after <i>Graphics Settings</i>: same frame, cursor,
+choice lists, help line and buttons. Every setting is kept between sessions.</p>
+<div class="feats">
+<div><h4>Widescreen</h4>
+<ul class="tight">
+  <li>16:10, 16:9, 21:9, or <i>Auto</i>: your screen's own shape. 4:3 is still there.</li>
+  <li>The game itself draws the wider view: more of every room at the sides, nothing stretched or cropped.</li>
+  <li>Menus, message boxes and the title stay in the middle; fades and cutscene bars cover the whole width.</li>
+  <li>The HUD sits at the screen's edges, in the original 4:3 frame, or anywhere between in steps of 25 %.</li>
+  <li>Switches live, in the middle of a game.</li>
+</ul></div>
+<div><h4>High refresh rate</h4>
+<ul class="tight">
+  <li>120, 144, 165, 240, or <i>Auto</i>: your screen's refresh rate.</li>
+  <li>Each picture is drawn between the last two game ticks, so scrolling and movement are smooth.</li>
+  <li>The game keeps its own speed, and its animations keep their own timing.</li>
+  <li>Optional: 60 is the original.</li>
+</ul></div>
+<div><h4>Window</h4>
+<ul class="tight">
+  <li>Borderless out of the box, or a window: pick a size from 1x up to the largest that fits, or drag its edge.</li>
+  <li>Sizes are right with Windows display scaling.</li>
+  <li>VSync on or off.</li>
+</ul></div>
+<div><h4>Scaling</h4>
+<ul class="tight">
+  <li><b>Pixel-perfect</b>: whole multiples only, every pixel the same size.</li>
+  <li><b>Sharp</b>: fills the screen, pixels stay crisp.</li>
+  <li><b>Smooth</b>: fills the screen with a soft picture.</li>
+</ul></div>
 </div>
 
 <!-- ============================================================ -->
 <h2 id="wardrobe"><span class="n">4.</span> Wardrobe <span class="n" style="font-size:13px">&mdash; mod <code>wardrobe</code></span></h2>
 
-<figure class="r"><a href="img/wardrobe-page.jpg"><img src="img/wardrobe-page.jpg" alt="Wardrobe page"></a>
-<figcaption>The Wardrobe page, with a live preview.</figcaption></figure>
-<p>Recolour Arche, Sana and Stella: hair, eyes, headwear, clothes, accent and boots, or a whole-outfit preset. Every
-field sprite of theirs is recoloured from your own game files as it loads, keeping the artwork's shading.</p>
-<div class="clear"></div>
-<figure class="w"><a href="img/wardrobe-field.jpg"><img src="img/wardrobe-field.jpg" alt="Recoloured party"></a>
-<figcaption>The party in new colours, in the field.</figcaption></figure>
+<p>Recolour Arche, Sana and Stella from a <b>Wardrobe</b> page in the game's own Options. The character stands on the
+page and changes as you step through the colours.</p>
+<ul class="tight">
+  <li><b>Six regions each</b>: hair, eyes, headwear, clothes, accent and boots. The accent is Arche's cape, Sana's sleeves,
+    the front of Stella's skirt.</li>
+  <li><b>12 hair colours, 8 eye colours, 12 fabric colours</b>, each next to <i>Original</i>.</li>
+  <li><b>Eight presets</b> for a whole outfit at once: Original, Crimson, Midnight, Forest, Snow, Sakura, Ocean, Sunflower.</li>
+  <li><b>Everywhere in the field</b>: walking, sword swings, even the pyjamas. The sprites are recoloured from your own game
+    files as they load, and the artwork's shading is kept.</li>
+  <li>Portraits (the HUD face, dialogue pictures) keep their original colours.</li>
+</ul>
 
 <!-- ============================================================ -->
 <h2 id="nav"><span class="n">5.</span> Navigator <span class="n" style="font-size:13px">&mdash; mod <code>nav</code></span></h2>
 
-<p>Never get lost: the area to go to next, an arrow toward its door, a minimap of the room (doors, people, chests,
-save statues) and a hand-painted world map. The route comes from full verified playthroughs of the game. No
-spoilers by default: it names the area; press <kbd>H</kbd> for what to do there and the way through, and again for
-the solution.</p>
-<div class="pair">
-<figure><a href="img/nav_walk.jpg"><img src="img/nav_walk.jpg" alt="Navigator: next area"></a>
-<figcaption>Default: just the area to go to next, the minimap and an arrow.</figcaption></figure>
-<figure><a href="img/nav_hint2.jpg"><img src="img/nav_hint2.jpg" alt="Navigator: a hint"></a>
-<figcaption><kbd>H</kbd>: what to do in this area.</figcaption></figure>
-</div>
-<div class="pair">
-<figure><a href="img/nav_solution.jpg"><img src="img/nav_solution.jpg" alt="Navigator: the solution"></a>
-<figcaption><kbd>H</kbd> again: the solution.</figcaption></figure>
-<figure><a href="img/nav_map.jpg"><img src="img/nav_map.jpg" alt="The world map"></a>
-<figcaption><kbd>M</kbd>: the world map, laid out from the game's own doors; the route to the next place in gold.</figcaption></figure>
-</div>
+<p>Never get lost, and no spoilers unless you ask. The route comes from full verified playthroughs of the game and
+follows your own save's story progress, from the first day to the end.</p>
+<ul class="tight">
+  <li><b>Next area</b>: one line under the minimap names the place to go to, nothing more.</li>
+  <li><b>Arrow</b>: points at the objective, or at the door that leads there.</li>
+  <li><b>Minimap</b>: the shape of the room you are in, with its doors, people, chests and save statues.</li>
+  <li><b>Hints on request</b>: <kbd>H</kbd> says what to do there and the way through; <kbd>H</kbd> again gives the
+    solution, puzzles and secret answers included.</li>
+  <li><b>World map</b>: <kbd>M</kbd> opens a parchment map of the whole game, drawn by the mod and laid out from the game's
+    own doors. It shows where you are, the next objective and the route between them in gold.</li>
+  <li>On a pad: View for hints, L3 for the map. It all hides while a menu is open.</li>
+  <li>Minimap, arrow, hint line, sizes and keys can each be changed or turned off in the launcher.</li>
+</ul>
 
 <!-- ============================================================ -->
 <h2 id="recettear"><span class="n">6.</span> Recettear: Tonkiness Branch <span class="n" style="font-size:13px">&mdash; mod <code>recettear</code></span></h2>
 
-<figure class="r"><a href="img/recettear-menu.jpg"><img src="img/recettear-menu.jpg" alt="Recette's menu"></a>
-<figcaption>Recette, Tear and the shelves in the new room; the game's own dialogue box and choice list.</figcaption></figure>
 <p>A crossover with <i>Recettear: An Item Shop's Tale</i>. Recette and Tear open a branch of their item shop in the
-storeroom behind Arche's family shop. You order stock wholesale from Tear, mind the counter while customers walk in
-and haggle, level up as a merchant and pay off the branch's loan. Optional, never in the story's way.</p>
-<p>Built from the game's own pieces: the door and rooms through its own map loader, the characters on its own
-bodies and AI, the portraits in its own dialogue box, 42 of Recettear's items as real items of this game.</p>
+storeroom behind Arche's family shop. Optional, never in the story's way.</p>
+<ul class="tight">
+  <li><b>Wholesale</b>: order stock from Tear by category.</li>
+  <li><b>The counter</b>: customers walk in and pick something from your shelves, and you name a price. Under their limit
+    it sells, a little over gets a counter-offer, far over and they walk out.</li>
+  <li><b>Combos</b>: sales on your first price build one, and it multiplies your merchant experience.</li>
+  <li><b>Six merchant levels and eight kinds of customer</b>, from a little girl with pocket money to Louie, Charme and
+    Alouette. Each has a budget, a patience and favourite goods, and the richer ones come as you level up.</li>
+  <li><b>The loan</b>: pay the branch's debt off in instalments.</li>
+  <li><b>42 of Recettear's items</b> as real items of this game: weapons, armour, charms, herbs and more, with their own
+    names, numbers and icons. You can equip, use, drop and save them like any other.</li>
+  <li><b>New rooms, characters and monsters</b>: a new door in the storeroom, the shop, and a cellar whose slimes and mushrooms fight
+    and drop loot. Recette, Tear and the customers have their own sprites and portraits, and the branch has Recettear's shop music.</li>
+  <li><b>Built from the game's own pieces</b>: its map loader, bodies and AI, dialogue box, choice lists and save files.</li>
+</ul>
+<p>Customers come back after you have been out visiting other rooms, so the shop runs alongside the story.</p>
 <p class="note"><b>You need your own copy of Recettear</b> (Steam). On first start the mod asks; if you agree it
-converts the sprites, portraits and music it needs from your copy (about 25 s).</p>
-<div class="clear"></div>
-<div class="pair">
-<figure><a href="img/recettear-customer.jpg"><img src="img/recettear-customer.jpg" alt="A customer"></a>
-<figcaption>A Recettear customer at the counter, with his own portrait.</figcaption></figure>
-<figure><a href="img/recettear-price.jpg"><img src="img/recettear-price.jpg" alt="Haggling"></a>
-<figcaption>Naming a price: under the customer's limit sells, a little over gets a counter-offer.</figcaption></figure>
-</div>
+converts the sprites, portraits and music it needs from your copy (about 25 s). None of it ships with the mod.</p>
 
 <h3 id="hall">The Hall of Trials</h3>
-<figure class="r"><a href="img/hall-floor.jpg"><img src="img/hall-floor.jpg" alt="A Hall of Trials floor"></a>
-<figcaption>1F: a brick hall made of the game's own ruin tiles.</figcaption></figure>
-<p>Recettear's first dungeon, rebuilt as side-scrolling floors of this game: a new maze on every visit, chambers
-joined by doorways and shafts, Recettear's monsters at their own strength, its treasure in the game's own chests,
-and its rule when the party falls: everything found is lost except one item.</p>
-<div class="clear"></div>
-<div class="pair">
-<figure><a href="img/hall-monsters.jpg"><img src="img/hall-monsters.jpg" alt="Recettear's monsters"></a>
-<figcaption>Green roper, kobold, red and green slimes, in their Recettear sprites.</figcaption></figure>
-<figure><a href="img/hall-circle.jpg"><img src="img/hall-circle.jpg" alt="The magic circle"></a>
-<figcaption>The magic circle to the next floor.</figcaption></figure>
-</div>
+<p>Recettear's first dungeon, rebuilt as side-scrolling floors of this game. Recette sends you in from the shop.</p>
+<ul class="tight">
+  <li><b>A new maze on every visit</b>: chambers joined by doorways, and by shafts you climb on jump-through ledges.</li>
+  <li><b>Five floors</b>: two of brick halls, two of caves, then the vault. A magic circle leads from each floor to the next, and
+    the last one leads home.</li>
+  <li><b>Recettear's monsters</b>: green and red slimes, kobolds and green ropers, as strong relative to each other as in Recettear, and
+    stronger the deeper you go.</li>
+  <li><b>Recettear's treasure</b> in the game's own chests, in the maze's dead ends: more and better further down.</li>
+  <li><b>Its rule when the party falls</b>: everything found down there is lost except one item, which Tear carries out.</li>
+  <li><b>Back at the branch</b>, your finds go on the shelves, and customers like them.</li>
+</ul>
 
 <!-- ============================================================ -->
 <h2 id="tools"><span class="n">7.</span> Trainer &amp; tools</h2>
 <table>
 <tr><th>mod</th><th>what it does</th></tr>
 <tr><td><code>trainer</code> 0.2.0</td><td>Cheats and a sandbox for every edition: god mode, heal, gold, dialogue skip, teleport to
-  the cursor, warp to any room, give any item, spawn any character &mdash; each through the game's own mechanics.</td></tr>
+  the cursor (<kbd>F7</kbd>), warp to any room (searchable list), give any item, spawn any character &mdash; each through the
+  game's own mechanics.</td></tr>
 <tr><td><code>dashboard</code> 1.0.1</td><td>The loader's panel (<kbd>F10</kbd>): every built-in module with an on / off switch,
   live readouts.</td></tr>
 <tr><td><code>autoload</code> 1.0.0</td><td>Skip the title straight into a save.</td></tr>
 <tr><td><code>testroom</code> 0.4.1</td><td>The proof of concept for new content: a door in Arche's house to the Mod Hall, where each
-  character shows off one system (shop, inn, storage, books, warps, a quiz, a new monster).</td></tr>
+  character shows off one system (shop, inn, storage, books, warps, a quiz, synthesized sounds, an arena), plus Bit, a new
+  character with the mod's own sprite sheet, and the Glitch Cube, a new monster that teleports and splits.</td></tr>
 </table>
 
 <!-- ============================================================ -->
 <h2 id="deck"><span class="n">8.</span> Steam Deck</h2>
 
-<figure class="r"><a href="img/deck_mods.jpg"><img src="img/deck_mods.jpg" alt="The mods screen on the Deck"></a>
-<figcaption>Game Mode: Fortune Summoners Mods opens its own screen; mods on / off with the pad.</figcaption></figure>
 <p>Both Steam editions run under Proton with the loader (a Wine DLL override, no launch options). The stock game is
 not playable on the Deck as it is; with the loader:</p>
 <ul class="tight">
@@ -234,22 +253,14 @@ not playable on the Deck as it is; with the loader:</p>
     Battery: 40 Hz + a 3 W TDP keeps full game speed.</li>
   <li><b>Pad.</b> Special Edition: Steam's Gamepad layout and the game's own pad support; View = hints, L3 = world
     map with the Navigator. 2012 edition: pick Steam's <i>Gamepad</i> layout (Valve's default sends WASD).</li>
+  <li><b>Its own Game Mode screen.</b> <i>Fortune Summoners Mods</i> in your library: Play English / Japanese / the 2012
+    edition / stock, mods on and off, settings and updates, all with the pad.</li>
 </ul>
-<div class="clear"></div>
-<div class="pair">
-<figure><a href="img/deck_library.jpg"><img src="img/deck_library.jpg" alt="Fortune Summoners Mods in the library"></a>
-<figcaption>In the library, Game Mode.</figcaption></figure>
-<figure><a href="img/deck_fight.jpg"><img src="img/deck_fight.jpg" alt="A fight on the Deck"></a>
-<figcaption>A fight with a magic circle, MangoHud at the top.</figcaption></figure>
-</div>
-<p style="font-size:12px;color:#7a6040">Deck pictures are frames of a phone recording of a real Steam Deck (LCD, SteamOS 3.9.5, Proton 11).</p>
 <p>Measurements and the details: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/master/docs/STEAMDECK.md">docs/STEAMDECK.md</a>.</p>
 
 <!-- ============================================================ -->
 <h2 id="modding"><span class="n">9.</span> The loader &amp; writing mods</h2>
 
-<figure class="r"><a href="img/testroom-bit.jpg"><img src="img/testroom-bit.jpg" alt="The Mod Hall"></a>
-<figcaption>The Test Room: Bit, a new character drawn from the mod's own sprite sheet.</figcaption></figure>
 <p>A stability-first native mod loader: a drop-in <code>version.dll</code> beside the game exe (the exe is never
 modified), hosting <b>LuaJIT</b> mods and native DLL mods, on the English 2012 release and the Special Edition (EN
 and JP).</p>
@@ -269,7 +280,6 @@ and JP).</p>
 Start here: <a href="https://github.com/Francesco149/sotes-mod-loader/blob/master/docs/MOD-FORMAT.md">MOD-FORMAT.md</a>,
 <a href="https://github.com/Francesco149/sotes-mod-loader/tree/master/examples">examples/</a>, and the mods in
 <a href="https://github.com/Francesco149/sotes-mods/tree/master/mods">sotes-mods</a> (each a small folder of Lua).</p>
-<div class="clear"></div>
 
 <!-- ============================================================ -->
 <h2 id="faq"><span class="n">10.</span> FAQ &amp; known issues</h2>
@@ -306,9 +316,9 @@ went:</p>
   <p class="seal">Arche, Sana, Stella &mdash; and Chiffon.</p>
   <p>A fan project, not affiliated with Lizsoft or Carpe Fulgur. You need your own copy of the game; no game files are
   distributed &mdash; what a mod needs from a game (the music on the Deck, Recettear's sprites) is made on your machine
-  from your own copy. Screenshots and video are of the game running under the loader.<br>
+  from your own copy.<br>
   Loader &amp; mods: MIT. Bundled: MinHook (BSD-2), Dear ImGui (MIT), LuaJIT (MIT).<br>
-  Hand-written HTML, no scripts, no trackers. Last updated 2026-12-06.</p>
+  Hand-written HTML, no scripts, no trackers. Last updated 2026-12-22.</p>
 </div>
 
 </div><!-- main -->

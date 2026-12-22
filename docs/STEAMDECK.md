@@ -109,7 +109,7 @@ text (`ExtTextOutW` ~7 %) and the game itself.
   frame: the top item on static screens), LuaJIT runs with the JIT compiled out (`LUAJIT_DISABLE_JIT`).
 
 ### World map and room entry (2026-12-06, round 3)
-Owner's report (the showcase clip, MangoHud): 53 fps while the world map is up, 41 → 51 fps going through the door to
+Owner's report (MangoHud): 53 fps while the world map is up, 41 → 51 fps going through the door to
 the harpies from the Weathervane Tower save (room 410210 → 410190).  Measured with the loader's own trace
 (`mod.gfx.trace().renders`: present-paced render starts; a missed vblank = cumulative drift past n × 16.67 ms) + `perf`
 sliced to the stall (Wine's QPC and perf share CLOCK_MONOTONIC).

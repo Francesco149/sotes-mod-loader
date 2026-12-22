@@ -14,4 +14,3 @@ oss_modloader.log
 .DS_Store
 *.swp
 __pycache__/
-site/media/
