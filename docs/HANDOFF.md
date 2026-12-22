@@ -491,7 +491,7 @@ v2 so far (commits `10a1efe`, `b5b3b2b`, `6cb69d2`):
   - Recettear side (openrecet has the formats): the dungeon-1 enemy roster = enemylist.txt `ダンジョン１`, item
     treasure = item.txt `ダ(1M)`; red slime chr08, green chr05 (chr04 is the blue one), kobold chr20, green roper chr24;
     the EN dungeon name is only in bmp/title/dungeon_title1.tga ("The Hall of Trials").
-- **The Hall of Trials 0.4 (2026-11-26, no loader change)** — `../sotes-mods` 08b357a: `floors.lua` replaces `cave.lua`
+- **The Hall of Trials 0.4 (2026-11-26, no loader change)** — `../sotes-mods` 2e69daa: `floors.lua` replaces `cave.lua`
   (a maze of chambers: doorways + shafts on one-way ledges; brick halls 1F / 2F / vault, caves 3F / 4F), monsters'
   stats written at spawn.  `tests/hall_of_trials.sh` PASS ense-en (+ maze reachability, green slime 18 / 30); rooms are
   now 245900 + n (brick) / 240900 + n (cave) — the test asks `hall.room_of(n)`.  Give the run ~400 idle frames after
