@@ -1,0 +1,20 @@
+[mod]
+id          = "bigarea"
+name        = "Big area (loader gate)"
+version     = "0.1.0"
+description = "tests/bigarea.sh's mod: an area of `rooms` custom rooms in a grid, every one joined to its neighbours, to fill the game's area table. Built from the user's own map data only."
+authors     = ["Francesco149"]
+target_games = ["sotes_en"]
+
+[loader]
+api         = "1.21"
+
+[config.rooms]
+type        = "int"
+default     = 34
+label       = "Rooms"
+
+[config.maps]
+type        = "int"
+default     = 0
+label       = "Maps of their own (0 = every room)"

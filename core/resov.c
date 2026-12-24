@@ -17,7 +17,8 @@
 //
 // Entries are immutable once published (set = a new entry, the old one retired but never freed: a pointer the
 // game took from LoadResource stays valid).  Lookups run on whatever thread the game loads on; the table is a
-// fixed array of entry pointers swapped atomically.
+// hash of entry pointers swapped atomically (open addressing on type + id; a slot keeps its key for good: clear puts a
+// dead entry there), so a lookup costs the same however many maps and sheets the mods serve.
 //
 // Lua (every mod's `mod.res`):
 //   mod.res.read(type, id[, hmod]) -> string | nil   the REAL resource (bypasses the overlay); hmod default = exe
@@ -35,7 +36,8 @@
 #include "loader_internal.h"
 #include "resov.h"
 
-#define RES_MAX   256
+#define RES_MAX   8192          // slots; RES_FILL of them can be taken (keys ever set, all mods)
+#define RES_FILL  6144
 #define RES_MAGIC 0x564f5352u   // 'RSOV'
 
 typedef struct res_entry {
@@ -67,10 +69,19 @@ static void key_of(LPCSTR s, char out[32]) {
 }
 static int key_eq(const char *a, const char *b) { return lstrcmpiA(a, b) == 0; }
 
+static uint32_t res_hash(const char *type, const char *name) {      // case-folded, as key_eq
+    uint32_t h = 2166136261u;
+    for (int k = 0; k < 2; k++) {
+        for (const char *p = k ? name : type; *p; p++) h = (h ^ (uint8_t)(*p >= 'a' && *p <= 'z' ? *p - 32 : *p)) * 16777619u;
+        h = (h ^ '/') * 16777619u;
+    }
+    return (h ^ (h >> 15)) % RES_MAX;
+}
 static res_entry *find_entry(HMODULE hmod, const char *type, const char *name, int any_slot_only) {
-    for (int i = 0; i < RES_MAX; i++) {
+    for (uint32_t i = res_hash(type, name), k = 0; k < RES_MAX; k++, i = (i + 1) % RES_MAX) {
         res_entry *e = g_res[i];
-        if (!e || !key_eq(e->type, type) || !key_eq(e->name, name)) continue;
+        if (!e) return NULL;                              // slots are never emptied: the chain ends here
+        if (!e->data || !key_eq(e->type, type) || !key_eq(e->name, name)) continue;
         if (any_slot_only ? e->hmod == hmod : (!e->hmod || e->hmod == hmod)) return e;
         // "the exe" is asked for as NULL or as its module handle: an entry made for either answers both — and ONLY
         // those (resource ids collide between modules: DATA 1026 is a map in the exe and a sprite sheet in sotesd.dll)
@@ -79,11 +90,11 @@ static res_entry *find_entry(HMODULE hmod, const char *type, const char *name, i
     return NULL;
 }
 static int is_entry(const void *p) {
-    if (!p) return 0;
-    for (int i = 0; i < RES_MAX; i++) if (g_res[i] == p) return 1;
-    // a retired entry (replaced / cleared) still answers: the magic stays, the memory is never freed
+    // an entry (served now, replaced or cleared: never freed) starts a VirtualAlloc block of its own, so its address is
+    // 64 KB aligned; a real HRSRC points into a module's resource directory and practically never is
+    if (!p || ((uintptr_t)p & 0xffff)) return 0;
     MEMORY_BASIC_INFORMATION mbi;
-    if (!VirtualQuery(p, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT) return 0;
+    if (!VirtualQuery(p, &mbi, sizeof mbi) || mbi.State != MEM_COMMIT || mbi.Type != MEM_PRIVATE || mbi.AllocationBase != p) return 0;
     return ((const res_entry *)p)->magic == RES_MAGIC;
 }
 
@@ -149,36 +160,47 @@ static int resov_arm(void) {
 }
 
 // ── C API ────────────────────────────────────────────────────────────────────
-int resov_set(const char *type, const char *name, HMODULE hmod, const void *data, size_t size) {
-    if (!resov_arm()) return 0;
+static res_entry *new_entry(const char *type, const char *name, HMODULE hmod, const void *data, size_t size) {
     res_entry *e = (res_entry *)VirtualAlloc(NULL, sizeof *e + size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
-    if (!e) return 0;
+    if (!e) return NULL;
     e->magic = RES_MAGIC;
     lstrcpynA(e->type, type, 32); lstrcpynA(e->name, name, 32);
     e->hmod = hmod;
-    memcpy((uint8_t *)(e + 1), data, size);
-    e->data = (const uint8_t *)(e + 1); e->size = (DWORD)size;
-    for (int i = 0; i < RES_MAX; i++) {             // replace in place (same key) …
+    if (data) { memcpy((uint8_t *)(e + 1), data, size); e->data = (const uint8_t *)(e + 1); e->size = (DWORD)size; }
+    return e;
+}
+// the slot of a key (+ module), else the free one at the end of its chain; NULL = the table is full
+static res_entry *volatile *slot_of(const char *type, const char *name, HMODULE hmod) {
+    for (uint32_t i = res_hash(type, name), k = 0; k < RES_MAX; k++, i = (i + 1) % RES_MAX) {
         res_entry *x = g_res[i];
-        if (x && key_eq(x->type, e->type) && key_eq(x->name, e->name) && x->hmod == hmod) {
-            InterlockedExchangePointer((PVOID volatile *)&g_res[i], e);   // the old one: retired, never freed
-            return 1;
-        }
+        if (!x || (key_eq(x->type, type) && key_eq(x->name, name) && x->hmod == hmod)) return &g_res[i];
     }
-    for (int i = 0; i < RES_MAX; i++)               // … or a free slot
-        if (!g_res[i] && !InterlockedCompareExchangePointer((PVOID volatile *)&g_res[i], e, NULL)) return 1;
-    ml_log("[res] overlay full (%d)", RES_MAX);
-    return 0;
+    return NULL;
+}
+int resov_set(const char *type, const char *name, HMODULE hmod, const void *data, size_t size) {
+    static volatile LONG used, said;
+    if (!resov_arm()) return 0;
+    res_entry *e = new_entry(type, name, hmod, data ? data : "", size);
+    if (!e) { ml_log("[res] no memory for %s %s (%u bytes)", type, name, (unsigned)size); return 0; }
+    for (;;) {
+        res_entry *volatile *s = slot_of(e->type, e->name, hmod);
+        res_entry *old = s ? *s : NULL;
+        if (!s || (!old && used >= RES_FILL)) {
+            if (!InterlockedExchange(&said, 1)) ml_log("[res] overlay full (%d)", RES_FILL);
+            VirtualFree(e, 0, MEM_RELEASE);
+            return 0;
+        }
+        if (old) { InterlockedExchangePointer((PVOID volatile *)s, e); return 1; }   // the old one: retired, never freed
+        if (!InterlockedCompareExchangePointer((PVOID volatile *)s, e, NULL)) { InterlockedIncrement(&used); return 1; }
+    }
 }
 int resov_clear(const char *type, const char *name, HMODULE hmod) {
-    for (int i = 0; i < RES_MAX; i++) {
-        res_entry *x = g_res[i];
-        if (x && key_eq(x->type, type) && key_eq(x->name, name) && x->hmod == hmod) {
-            InterlockedExchangePointer((PVOID volatile *)&g_res[i], NULL);
-            return 1;
-        }
-    }
-    return 0;
+    res_entry *volatile *s = slot_of(type, name, hmod);
+    if (!s || !*s || !(*s)->data) return 0;
+    res_entry *dead = new_entry(type, name, hmod, NULL, 0);
+    if (!dead) return 0;
+    InterlockedExchangePointer((PVOID volatile *)s, dead);
+    return 1;
 }
 
 // FindResourceA as the GAME sees it (overlay first) — for the loader's own "does this resource exist" checks.
@@ -230,7 +252,7 @@ static int l_list(lua_State *L) {
     int k = 0;
     for (int i = 0; i < RES_MAX; i++) {
         res_entry *e = g_res[i];
-        if (!e) continue;
+        if (!e || !e->data) continue;
         lua_newtable(L);
         lua_pushstring(L, e->type);                 lua_setfield(L, -2, "type");
         lua_pushstring(L, e->name);                 lua_setfield(L, -2, "id");

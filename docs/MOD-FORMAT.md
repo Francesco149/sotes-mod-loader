@@ -65,7 +65,7 @@ build the bytes from the user's own data (`read`) — never ship game bytes in a
 
 ```
 mod.res.read(type, id[, hmod])        -> string | nil  the REAL resource (bypasses the overlay); hmod default = the exe
-mod.res.set(type, id, data[, hmod])   -> bool          add / replace (hmod nil = any module); data copied
+mod.res.set(type, id, data[, hmod])   -> bool          add / replace (hmod nil = any module); data copied; up to 6144 (api 1.21)
 mod.res.clear(type, id[, hmod])       -> bool
 mod.res.list()                        -> {{type, id, hmod, size, hits}, ...}   hits = times the game found it
 mod.res.hits(type, id[, hmod])        -> n
@@ -129,7 +129,16 @@ mod.game.map.add_room{key=, like=, map=[, town=]} -> true | nil, why   (api 1.7)
                                 --   same area (key / 1000) so area state carries.  town = false / true (api 1.8)
                                 --   overrides the town kind (record +0x114 = 2): in a town hits do NO damage either
                                 --   way (barrels still break) — a house-looking arena needs town = false.
+                                --   How many (api 1.21; 32 rooms / 64 exits / 256 mod.res entries before): the game's
+                                --   own limits, shared by all mods — 1024 rooms in the table, 428 of them the game's =
+                                --   596 for mods; 20 exits a room.  Full = nil, why; when that only shows at the next
+                                --   load, `[map] the game's area table is full` in the log.  Lookups cost the same with
+                                --   10 rooms or 596.  A save keeps a state for every room ever entered, 1024 at most
+                                --   (one more = the game quits: "Area State over"), so don't renumber rooms between
+                                --   versions.  Memory: a map of its own per room is held twice (28 B x columns x rows x
+                                --   planes each); rooms that look the same can share one `map`.
 mod.game.map.set_exit(room, zone, to[, gate]) -> true | nil, why   (api 1.7) room's exit for `zone` → room `to`,
+                                --   (one direction: a passage both ways = 2 calls, one from each room)
                                 --   arriving at its zone actor `gate` (default 1).  The zone needs a zone device in
                                 --   the room's MAP (70101 walk-in, 70102 press-Up door; A[0] = zone) — the arrival
                                 --   room needs one with id `gate`, or retail exits "The gate is not found."

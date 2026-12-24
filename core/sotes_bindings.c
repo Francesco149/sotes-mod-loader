@@ -351,9 +351,11 @@ static uintptr_t area_find_rec(const sotes_layout *l, uintptr_t areas, int32_t i
     // Windows.  The hit is re-checked against the table (same table, the record still carries the id).
     static uintptr_t c_areas, c_rec; static int32_t c_id;
     if (c_rec && c_areas == areas && c_id == id && rdi(c_rec) == id) return c_rec;
-    uint16_t n = rd16(areas + l->area_count);
-    for (uint32_t i = 0; i < n && i < 1024; i++)
-        if (rdi(areas + 4 + l->area_size * i) == id) {
+    uint32_t n = rd16(areas + l->area_count);
+    if (n > 1024) n = 1024;
+    if (!n || !mem_readable((void *)(areas + 4), (size_t)l->area_size * n)) return 0;   // (one guard for the table)
+    for (uint32_t i = 0; i < n; i++)
+        if (*(volatile const int32_t *)(areas + 4 + l->area_size * i) == id) {
             c_areas = areas; c_id = id; c_rec = areas + 4 + l->area_size * i;
             return c_rec;
         }
@@ -512,42 +514,84 @@ static int l_map_warp_status(lua_State *L) {
 //   set_exit: room's zone slot (record +0x1c: {u16 zone, u16 0, i32 to, u16 gate, u16 0} ×20) → room `to`, arriving
 //             at the live zone actor whose id is `gate` there.  A zone device (70101 walk-in / 70102 press-Up door …,
 //             A[0] = zone) in the room's map makes it reachable.
-#define XROOM_MAX 32
-#define XEXIT_MAX 64
+//
+// Limits = the engine's own, shared by all mods: 1024 records in the table (the game fills ~430), 20 exits a room (one
+// slot per zone, one direction: a passage both ways = 2).  Rooms and exits are applied in one pass over an index of
+// the table, so a lookup costs the same with 10 custom rooms or 590 (tests/bigarea.sh).
+#define AREA_MAX   1024
+#define EXIT_SLOTS 20
+#define XROOM_MAX  AREA_MAX
+#define XEXIT_MAX  (AREA_MAX * EXIT_SLOTS)
 static struct { int32_t key, like, town; uint16_t map; } g_xroom[XROOM_MAX];   // town: -1 = as `like`
 #define REC_TOWN 0x114   // room record: 2 = a town (world +0x1030 at load: weapons sheathed, hits do no damage, no warp)
 static struct { int32_t room, to; uint16_t zone, gate; } g_xexit[XEXIT_MAX];
 static int g_nxroom, g_nxexit, g_rooms_hook;
+static int g_rooms_full, g_exits_full, g_rooms_nolike;  // left out at the last pass (logged when it changes)
+
+// room key -> record number + 1, open addressing; the FIRST record of a key wins, as in area_find
+#define RIX_N 4096
+static uint16_t g_rix[RIX_N];
+static uint32_t rix_h(int32_t key) { return ((uint32_t)key * 2654435761u) >> 20; }
+static uint16_t *rix_slot(const uint8_t *recs, uint32_t size, int32_t key) {
+    uint32_t h = rix_h(key);
+    while (g_rix[h] && *(const int32_t *)(recs + size * (g_rix[h] - 1u)) != key) h = (h + 1) % RIX_N;
+    return &g_rix[h];
+}
 
 static void rooms_ensure(uintptr_t areas) {
     const sotes_layout *l = sotes_layout_get();
-    if (!l || !areas || !mem_readable((void *)(areas + l->area_count), 2)) return;
+    if (!l || !areas || !(g_nxroom || g_nxexit)) return;
+    uint32_t size = l->area_size;
+    if (!mem_readable((void *)(areas + l->area_count), 2) || !mem_writable((void *)(areas + 4), (size_t)size * AREA_MAX)) return;
+    uint8_t *recs = (uint8_t *)(areas + 4);
+    volatile uint16_t *count = (volatile uint16_t *)(areas + l->area_count);
+    uint32_t n = *count;
+    if (n > AREA_MAX) return;
+    memset(g_rix, 0, sizeof g_rix);
+    for (uint32_t i = 0; i < n; i++) {
+        uint16_t *s = rix_slot(recs, size, *(int32_t *)(recs + size * i));
+        if (!*s) *s = (uint16_t)(i + 1);
+    }
+    int full = 0, xfull = 0, nolike = 0, first = 0;
     for (int i = 0; i < g_nxroom; i++) {
-        if (area_find_rec(l, areas, g_xroom[i].key)) continue;
-        uint16_t n = rd16(areas + l->area_count);
-        uintptr_t tpl = area_find_rec(l, areas, g_xroom[i].like), dst = areas + 4 + (uintptr_t)l->area_size * n;
-        if (!tpl || n >= 1024 || !mem_writable((void *)dst, l->area_size)) continue;
-        memcpy((void *)dst, (const void *)tpl, l->area_size);
+        uint16_t *s = rix_slot(recs, size, g_xroom[i].key);
+        if (*s) continue;
+        uint16_t like = *rix_slot(recs, size, g_xroom[i].like);
+        if (!like) { if (!nolike++) first = i; continue; }
+        if (n >= AREA_MAX) { full++; continue; }
+        uint8_t *dst = recs + size * n;
+        memcpy(dst, recs + size * (like - 1u), size);
         *(int32_t *)dst = g_xroom[i].key;
         *(uint16_t *)(dst + 0xc) = g_xroom[i].map;
-        memset((void *)(dst + l->rec_exits), 0, 20 * 12);
+        memset(dst + l->rec_exits, 0, EXIT_SLOTS * 12);
         if (l->rec_wmap) *(uint32_t *)(dst + l->rec_wmap) = 0;
         if (g_xroom[i].town >= 0) *(uint32_t *)(dst + REC_TOWN) = g_xroom[i].town ? 2 : 0;
-        *(uint16_t *)(areas + l->area_count) = (uint16_t)(n + 1);
+        *s = (uint16_t)++n;
+        *count = (uint16_t)n;
     }
     for (int i = 0; i < g_nxexit; i++) {
-        uintptr_t rec = area_find_rec(l, areas, g_xexit[i].room), slot = 0;
-        if (!rec || !mem_writable((void *)(rec + l->rec_exits), 20 * 12)) continue;
-        for (int k = 0; k < 20 && !slot; k++)
-            if (rd16(rec + l->rec_exits + 12 * k) == g_xexit[i].zone) slot = rec + l->rec_exits + 12 * k;
-        for (int k = 0; k < 20 && !slot; k++) {
-            uintptr_t z = rec + l->rec_exits + 12 * k;
-            if (!rd16(z) && !rdi(z + 4)) slot = z;
-        }
-        if (!slot) continue;
+        uint16_t r = *rix_slot(recs, size, g_xexit[i].room);
+        if (!r) continue;
+        uint8_t *x = recs + size * (r - 1u) + l->rec_exits, *slot = NULL;
+        for (int k = 0; k < EXIT_SLOTS && !slot; k++)
+            if (*(uint16_t *)(x + 12 * k) == g_xexit[i].zone) slot = x + 12 * k;
+        for (int k = 0; k < EXIT_SLOTS && !slot; k++)
+            if (!*(uint16_t *)(x + 12 * k) && !*(int32_t *)(x + 12 * k + 4)) slot = x + 12 * k;
+        if (!slot) { xfull++; continue; }
         *(uint16_t *)slot = g_xexit[i].zone;  *(uint16_t *)(slot + 2) = 0;
         *(int32_t *)(slot + 4) = g_xexit[i].to;
         *(uint16_t *)(slot + 8) = g_xexit[i].gate; *(uint16_t *)(slot + 10) = 0;
+    }
+    if (nolike != g_rooms_nolike) {
+        g_rooms_nolike = nolike;
+        if (nolike) ml_log("[map] %d custom rooms left out: the room they copy doesn't exist (room %d, like = %d)", nolike,
+                           (int)g_xroom[first].key, (int)g_xroom[first].like);
+    }
+    if (full != g_rooms_full || xfull != g_exits_full) {
+        g_rooms_full = full; g_exits_full = xfull;
+        if (full || xfull)
+            ml_log("[map] the game's area table is full: %d custom rooms (of %d; it holds %d) and %d custom exits (%d a room) left out",
+                   full, g_nxroom, AREA_MAX, xfull, EXIT_SLOTS);
     }
 }
 static void rooms_area_find_obs(const OssHookCtx *ctx, void *user) { (void)user; rooms_ensure(ctx->ecx); }
@@ -571,10 +615,15 @@ static int l_map_add_room(lua_State *L) {
     if (map <= 0 || map > 0xffff) return luaL_error(L, "map.add_room: map must be a u16 DATA id");
     int i = 0;
     while (i < g_nxroom && g_xroom[i].key != key) i++;
-    if (i == XROOM_MAX) { lua_pushnil(L); lua_pushstring(L, "map.add_room: too many custom rooms"); return 2; }
+    if (i == XROOM_MAX) { lua_pushnil(L); lua_pushfstring(L, "map.add_room: no room left (the game's table holds %d)", AREA_MAX); return 2; }
     g_xroom[i].key = key; g_xroom[i].like = like; g_xroom[i].map = (uint16_t)map; g_xroom[i].town = town;
     if (i == g_nxroom) g_nxroom++;
+    int full = g_rooms_full;
     if (!rooms_arm(L)) return 2;
+    if (g_rooms_full > full) {                      // (a table is loaded: the answer is known now, else at the next load: logged)
+        g_rooms_full--; if (i == g_nxroom - 1) g_nxroom--;
+        lua_pushnil(L); lua_pushfstring(L, "map.add_room: no room left (the game's table holds %d)", AREA_MAX); return 2;
+    }
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -583,9 +632,11 @@ static int l_map_set_exit(lua_State *L) {
     int zone = (int)luaL_checkinteger(L, 2);
     int32_t to = (int32_t)luaL_checkinteger(L, 3);
     int gate = (int)luaL_optinteger(L, 4, 1);
-    int i = 0;
-    while (i < g_nxexit && !(g_xexit[i].room == room && g_xexit[i].zone == zone)) i++;
-    if (i == XEXIT_MAX) { lua_pushnil(L); lua_pushstring(L, "map.set_exit: too many custom exits"); return 2; }
+    int i = 0, of_room = 0;
+    for (; i < g_nxexit && !(g_xexit[i].room == room && g_xexit[i].zone == zone); i++) of_room += g_xexit[i].room == room;
+    if (i == g_nxexit && (i == XEXIT_MAX || of_room >= EXIT_SLOTS)) {
+        lua_pushnil(L); lua_pushfstring(L, "map.set_exit: room %d has its %d exits", (int)room, EXIT_SLOTS); return 2;
+    }
     g_xexit[i].room = room; g_xexit[i].zone = (uint16_t)zone; g_xexit[i].to = to; g_xexit[i].gate = (uint16_t)gate;
     if (i == g_nxexit) g_nxexit++;
     if (!rooms_arm(L)) return 2;

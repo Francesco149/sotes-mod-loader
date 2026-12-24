@@ -5,6 +5,7 @@
 #   key        M: area map -> world map -> closed; with one of them off, only the other
 #   terrain    the derived terrain == the game's live collision grid, in the room and after a warp (tools/nav/check_terrain.lua)
 #   reveal     a room never entered isn't on the area map, its door is a way not taken; after entering it, it is drawn
+#   gates      no exit of the game is without a door on the maps
 #   marks      no error in any corner / opacity / marker combination
 # PASS / FAIL on stdout, exit 1 on a FAIL.  Looks: SHOTS=DIR writes PNGs there.
 set -u
@@ -75,6 +76,12 @@ is "after" "$(L "return tostring(nav.area.sheet.rooms[$2]) .. ' ' .. nav.area.sh
 t=$(terrain); case "$t" in *" 0 ") ;; *) fail "terrain: $t";; esac
 echo "    reveal: $1 -> $2 ($n0 -> $((n0 + 1)) rooms), terrain: $t"
 L 'nav.toggle_map(false) return 1' >/dev/null
+# every exit of the game that can be walked has its door on the maps (the big gates too: 70440 / 70610 / 70620)
+is "exits without a door" "$(L 'local t = {} for k, r in pairs(nav.rooms()) do local g = r.loadable and k < 980000 and nav.R.geo(r)
+  if g then local z = {} for _, d in ipairs(g.doors) do z[d.zone] = true end
+    for _, e in ipairs(r.exits) do local o = nav.rooms()[e.to] if not z[e.gate] and o and o.loadable then t[#t + 1] = k .. ":" .. e.gate end end end end
+  return table.concat(t, " ")')" '""'
+echo "    gates: ok"
 for c in top-left bottom-left bottom-right top-right; do
   L "nav.cfg.set('minimap_pos', '$c') nav.cfg.set('minimap_opacity', 40) for _, k in ipairs{ 'show_doors', 'show_chests', 'show_people', 'show_saves' } do nav.cfg.set(k, not nav.cfg.get(k)) end return 1" >/dev/null
   sleep 1; shot "nav_$c.png"; done

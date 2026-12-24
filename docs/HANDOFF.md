@@ -29,7 +29,14 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
   - Cost, 34-room area on a loaded desktop: 4 ms a frame, 160–220 ms to paint in ~3 ms slices.  **Owed:** a look on the Deck.
 - **Loader:** `mod.gfx.fill / image / text` had no surface unless the back buffer was made wide (`d_create`), so mods drew nothing on
   the 2012 edition and on the SE with `wide=0`.  The present hook hands its screen over now (`gfx_set_screen`).  Needs a loader release.
-- Gate: `tests/nav.sh` PASS on ense-en + enold, `tests/gfx.sh` PASS.
+- **Big gates are doors too** (70440 / 70610 / 70620, 5 in the game, one before the last boss): nav had no door, arrow or link there.  A
+  gate still shut (object state 1) gets no mark.  Areas 250 / 400 / 450 laid out again: 450 = 34 rooms, 42 links.  Route search linear + kept
+  (2.6 → 0.4 ms, then 0; same costs over 400 random pairs).
+- **Custom rooms up to the game's own limits (api 1.21, a modder's question):** 32 rooms / 64 exits were placeholders, `mod.res` ended at 256
+  entries for all mods.  Now 1024 records (428 retail on the SE, 417 on the 2012 edition = 596 / 607 for mods), 20 exits a room, 6144
+  resources; an index per pass (~20 us full) and a hash for resources, no per-entry scans.  Left-out rooms are logged.  MOD-FORMAT `map.add_room`.
+- Gate: `tests/bigarea.sh` PASS ×3 editions, `tests/nav.sh` PASS ense-en + enold, warp / banks / items / world / actors PASS, `tests/gfx.sh`
+  PASS (before the limits).  `tests/recettear.sh` 3/3 alone; once "talk: no event" with four games running at once.
 
 ## 0.2.3 (released 2026-12-20): Update covers the loader, with progress
 
