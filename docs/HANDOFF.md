@@ -15,10 +15,10 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
-## Unreleased (2026-12-24): nav 0.2.0 (area map, maps-only mode), mod drawing on the 2012 edition
+## 0.2.4 + nav 0.2.0 (released 2026-12-24): area map, maps-only mode, mod drawing on the 2012 edition, custom-room limits
 
 - **nav 0.2.0** (../sotes-mods, player requests): M = area map → world map → closed.  *Quest Guidance* off = maps only.  Two Options
-  pages.  **Not released**: `tools/release_mod.py nav` waits for the owner's go.  Works on loader 0.1.0+ (2012 edition: next loader).
+  pages.  Works on loader 0.1.0+ (2012 edition: 0.2.4; not in that edition's default mods: L3 is "switch character" on its pad layout).
   - Explored = the game's own area states (`flags.area`, every room it loads, saved): no sidecar file, follows the loaded save.
   - Terrain of ANY room from its map data (`rooms.lua`): solid cells depend only on (tile code, shape); 0 wrong cells against the live
     grid in 25+ rooms covering every solid tile kind (`sotes-mods/tools/nav/check_terrain.lua`).  The live-grid read is gone.
@@ -27,9 +27,9 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
   - Fixed on the way: chest markers on traps and examine points (70220 without id / item); opened chests stay marked; people who
     are not there; the first world map froze the game while it was painted.
   - Cost, 34-room area on a loaded desktop: 4 ms a frame, 160–220 ms to paint in ~3 ms slices.  Deck (loader 0.2.3, area 450 all explored):
-    60 fps, p99 17.5 ms, no late frame with it up, painting included.  nav 0.2.0 is installed there (SE) for the owner's test.
+    60 fps, p99 17.5 ms, no late frame with it up, painting included.  Tested there by hand (USER).
 - **Loader:** `mod.gfx.fill / image / text` had no surface unless the back buffer was made wide (`d_create`), so mods drew nothing on
-  the 2012 edition and on the SE with `wide=0`.  The present hook hands its screen over now (`gfx_set_screen`).  Needs a loader release.
+  the 2012 edition and on the SE with `wide=0`.  The present hook hands its screen over now (`gfx_set_screen`).
 - **Big gates are doors too** (70440 / 70610 / 70620, 5 in the game, one before the last boss): nav had no door, arrow or link there.  A
   gate still shut (object state 1) gets no mark.  Areas 250 / 400 / 450 laid out again: 450 = 34 rooms, 42 links.  Route search linear + kept
   (2.6 → 0.4 ms, then 0; same costs over 400 random pairs).
@@ -38,6 +38,8 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
   resources; an index per pass (~20 us full) and a hash for resources, no per-entry scans.  Left-out rooms are logged.  MOD-FORMAT `map.add_room`.
 - Gate: `tests/bigarea.sh` PASS ×3 editions, `tests/nav.sh` PASS ense-en + enold, warp / banks / items / world / actors PASS, `tests/gfx.sh`
   PASS (before the limits).  `tests/recettear.sh` 3/3 alone; once "talk: no event" with four games running at once.
+  With the release build: `tests/boot.sh`, `tests/launcher_update.sh` PASS; native Windows 10 (the gate laptop, unpacked SE EN, an isolated
+  copy through the job queue): the full table, doors, `mod.res`, nav's maps of 596 rooms and of area 450.
 
 ## 0.2.3 (released 2026-12-20): Update covers the loader, with progress
 

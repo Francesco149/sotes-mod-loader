@@ -22,7 +22,7 @@ package-manager style from git-repo sources.
   across the whole width.
 - **High refresh rate**: smooth movement at 120–240 Hz, with the game's speed and animation timing unchanged.
 - **Window**: borderless or windowed, any window size that fits, pixel-perfect / sharp / smooth scaling, VSync.
-- **Navigator**: the next area, an arrow, a minimap, hints and solutions on request, a world map.
+- **Navigator**: the next area, an arrow, a minimap, hints and solutions on request, an area map that fills in as you explore, a world map.
 - **Wardrobe**: new colours for Arche, Sana and Stella, by region or as a whole outfit.
 - **Steam Deck / Linux**: the music and the controls fixed under Proton, 16:10, full speed, a Game Mode screen.
 - **Faster magic circles** on every system: the loader draws them itself instead of through slow GDI calls.

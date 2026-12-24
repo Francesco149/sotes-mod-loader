@@ -41,7 +41,7 @@ owner's Deck (LCD, SteamOS 3.9.5, Proton 11.0-3 for the SE, Proton Experimental 
 | speed | GetTickCount-paced room loop, independent of the refresh | 62.5 ticks/s at 60 and 40 Hz; presents 60 / 40, interpolated (`fps=auto`) |
 | render rate | **uncapped**: ~460 fps at the title, 11.6 W APU | vsync'd: 60 fps, ~3.8 W at the title |
 | fonts | Proton ships `cour.ttf` + `msgothic.ttc`: menus, dialogue (Courier New) and the JP edition's text with furigana render cleanly | same |
-| controls (SE) | Steam Input Gamepad + the SE's own XB layout: A attack, B jump, Y magic / sword, X examine, RT switch character, LT quick-heal, Start menu, LB follow mode, RB magic use, right stick spells 1-4, RS click spellbook; View, L3, Pause, POV unbound | + nav: View = hints, L3 = world map (`mod.input.gamepad()`) |
+| controls (SE) | Steam Input Gamepad + the SE's own XB layout: A attack, B jump, Y magic / sword, X examine, RT switch character, LT quick-heal, Start menu, LB follow mode, RB magic use, right stick spells 1-4, RS click spellbook; View, L3, Pause, POV unbound | + nav: View = hints, L3 = area map, then world map (`mod.input.gamepad()`) |
 | controls (2012) | Steam's default layout sends WASD: wrong for this game (arrows / X C Z / Enter / F1-F6), and no pad reaches DirectInput | same — pick Steam's **Gamepad** layout; the game's own pad defaults then: A heal item, B jump, X attack, Y magic, LB spellbook, View POV, L3 switch character, R3 menu (remap in Options → Gamepad Setup).  The owner's own "FS Deck" keyboard layout (workshop 3741390629) also works |
 
 ### Why there's no music, and the focus bug (both editions)
