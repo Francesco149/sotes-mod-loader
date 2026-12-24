@@ -26,7 +26,8 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
     beside its door at run time (checked with testroom).
   - Fixed on the way: chest markers on traps and examine points (70220 without id / item); opened chests stay marked; people who
     are not there; the first world map froze the game while it was painted.
-  - Cost, 34-room area on a loaded desktop: 4 ms a frame, 160–220 ms to paint in ~3 ms slices.  **Owed:** a look on the Deck.
+  - Cost, 34-room area on a loaded desktop: 4 ms a frame, 160–220 ms to paint in ~3 ms slices.  Deck (loader 0.2.3, area 450 all explored):
+    60 fps, p99 17.5 ms, no late frame with it up, painting included.  nav 0.2.0 is installed there (SE) for the owner's test.
 - **Loader:** `mod.gfx.fill / image / text` had no surface unless the back buffer was made wide (`d_create`), so mods drew nothing on
   the 2012 edition and on the SE with `wide=0`.  The present hook hands its screen over now (`gfx_set_screen`).  Needs a loader release.
 - **Big gates are doors too** (70440 / 70610 / 70620, 5 in the game, one before the last boss): nav had no door, arrow or link there.  A
