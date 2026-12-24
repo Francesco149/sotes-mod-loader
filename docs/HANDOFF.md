@@ -15,6 +15,22 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
 > re-hash `C:\sotes-modded` (game copied on the box by `deploy.ps1`) against the Steam install; Steam "verify files" on
 > the real install the harness swapped `version.dll` in. wine / Linux results are unaffected.
 
+## Unreleased (2026-12-24): nav 0.2.0 (area map, maps-only mode), mod drawing on the 2012 edition
+
+- **nav 0.2.0** (../sotes-mods, player requests): M = area map → world map → closed.  *Quest Guidance* off = maps only.  Two Options
+  pages.  **Not released**: `tools/release_mod.py nav` waits for the owner's go.  Works on loader 0.1.0+ (2012 edition: next loader).
+  - Explored = the game's own area states (`flags.area`, every room it loads, saved): no sidecar file, follows the loaded save.
+  - Terrain of ANY room from its map data (`rooms.lua`): solid cells depend only on (tile code, shape); 0 wrong cells against the live
+    grid in 25+ rooms covering every solid tile kind (`sotes-mods/tools/nav/check_terrain.lua`).  The live-grid read is gone.
+  - Room positions = our own layout, solved offline (`tools/nav/gen_layout.lua` → `areas.lua`); a room another mod adds is placed
+    beside its door at run time (checked with testroom).
+  - Fixed on the way: chest markers on traps and examine points (70220 without id / item); opened chests stay marked; people who
+    are not there; the first world map froze the game while it was painted.
+  - Cost, 34-room area on a loaded desktop: 4 ms a frame, 160–220 ms to paint in ~3 ms slices.  **Owed:** a look on the Deck.
+- **Loader:** `mod.gfx.fill / image / text` had no surface unless the back buffer was made wide (`d_create`), so mods drew nothing on
+  the 2012 edition and on the SE with `wide=0`.  The present hook hands its screen over now (`gfx_set_screen`).  Needs a loader release.
+- Gate: `tests/nav.sh` PASS on ense-en + enold, `tests/gfx.sh` PASS.
+
 ## 0.2.3 (released 2026-12-20): Update covers the loader, with progress
 
 - **"Stuck at Starting the game" on the Deck after updating the mods** = the installed launcher was still 0.2.0: "Update mods" never
@@ -42,7 +58,7 @@ Rolling "where we are / what's next" for a fresh session. Orient: this → `DESI
   `cts->L`, the thread that last used the FFI.  `coroutine.resume` / `.wrap` now hand it back (`coroutine_ffi_init`, lua_host.c).  Seen as
   nav's overlay gone with "cannot resume running coroutine" when a menu opened while the world map was being painted.
   `tests/coroutine_ffi.sh`: 80 errors → 0.
-- nav 0.1.1: the overlay hides while the world doesn't tick (menus).  **Open:** nav draws nothing on the 2012 edition (0.1.0 too).
+- nav 0.1.1: the overlay hides while the world doesn't tick (menus).  nav draws nothing on the 2012 edition (0.1.0 too): fixed 2026-12-24, above.
 - `tests/testroom.sh` fails at talk 1 ("no event"), on 0.2.1 as well: the TEST is stale, the Test Room works by hand (USER
   2026-12-20); fix the test before relying on it.  Scripted scenes work (`script.run` with a narrate
   + a say, EN + JP).

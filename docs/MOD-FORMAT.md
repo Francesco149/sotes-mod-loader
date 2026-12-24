@@ -564,7 +564,7 @@ mod.input.gamepad() -> nil (no pad) | {lx, ly, rx, ry (-1..1, up = +), lt, rt (0
                     -- pressed = went down this frame; bits = mod.input.XPAD
 mod.input.XPAD = {UP DOWN LEFT RIGHT START BACK LS RS LB RB A B X Y}
 ```
-The SE's own pad layout leaves **BACK (View)** and **LS (L3)** unbound (`nav`: View = hints, L3 = world map).
+The SE's own pad layout leaves **BACK (View)** and **LS (L3)** unbound (`nav`: View = hints, L3 = area map, then world map).
 Game-bound keys can also come from the pad without a mod: `oss_loader.cfg padkeys = BACK:H,LS:M` (a button held = that
 key held, through mod.input's DirectInput layer — the game sees it; GetAsyncKeyState doesn't).
 
