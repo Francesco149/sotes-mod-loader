@@ -324,6 +324,7 @@ extern "C" void ddp_on_present(void *screen_ctx, void *hwnd) {
     if (!zddobj) return;
     IDirectDrawSurface7 *surf = *(IDirectDrawSurface7 **)(zddobj + 0x2c);
     if (!surf) return;
+    gfx_set_screen(screen_ctx);
 
     DDSURFACEDESC2 dd; memset(&dd, 0, sizeof dd); dd.dwSize = sizeof dd;
     HRESULT hr = surf->Lock(NULL, &dd, DDLOCK_READONLY | DDLOCK_WAIT, NULL);

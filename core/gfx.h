@@ -17,6 +17,7 @@ int  gfx_view_w_planned(void);   // the width it is going to have (the boot scre
 void gfx_boot_config(void);      // aspect / hud / fps from the cfg files (DllMain; again after a settings reset)
 // the back buffer is physically wider than 640 (wide was armed at boot)
 int  gfx_wide_capable(void);
+void gfx_set_screen(void *zdd_ctx);   // the presented screen (mod drawing where the back buffer was not made wide)
 // set the aspect: "4:3" / "16:10" / "16:9" / "21:9" / "auto" (= the output's shape, via gfx_set_output)
 int  gfx_set_aspect(const char *a);
 const char *gfx_aspect(void);

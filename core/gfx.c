@@ -69,6 +69,10 @@ static void refresh_bb(void) {
     g_bb = obj ? *(IDirectDrawSurface7 **)((char *)obj + 0x2c) : NULL;
 }
 
+// The present hook's screen ctx, for a game whose back buffer wasn't made wide (d_create sees only that one): the 2012
+// edition, the SE with wide=0.  Without it mod.gfx.fill / image / text had no surface there and drew nothing.
+void gfx_set_screen(void *ctx) { if (!g_zctx) g_zctx = ctx; }
+
 int gfx_wide_capable(void) { return g_cap; }
 int gfx_view_w(void) { return (g_cap && g_presenting) ? g_vw : 640; }
 int gfx_view_w_planned(void) {
